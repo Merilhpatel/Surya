@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101614" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="A plain-language home rooftop solar planner for India. See what size you need, what it costs and what you save.">
+  <title>Home solar planner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23163a33'/%3E%3Ccircle cx='16' cy='16' r='5.5' fill='%23f0b357'/%3E%3Cpath d='M16 4v3.5M16 24.5V28M4 16h3.5M24.5 16H28M7.5 7.5l2.5 2.5M22 22l2.5 2.5M24.5 7.5L22 10M10 22l-2.5 2.5' stroke='%23f0b357' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="src/config.js"></script>
+  <script defer src="src/appliances.js"></script>
+  <script defer src="src/calc.js"></script>
+  <script defer src="src/state.js"></script>
+  <script defer src="src/text/en.js"></script>
+  <script defer src="src/ui.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" id="skipLink">Skip to the plan</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <circle cx="16" cy="16" r="6.2" fill="none" stroke="currentColor" stroke-width="2"></circle>
+          <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M16 2.5v4M16 25.5v4M2.5 16h4M25.5 16h4M6.5 6.5l2.8 2.8M22.7 22.7l2.8 2.8M25.5 6.5l-2.8 2.8M9.3 22.7l-2.8 2.8"></path>
+          </g>
+        </svg>
+        <span id="brandText">Home solar planner</span>
+      </div>
+      <button type="button" class="theme-button" id="themeToggle" aria-label="Switch theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="theme-icon theme-icon-sun">
+          <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"></circle>
+          <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"></path>
+          </g>
+        </svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="theme-icon theme-icon-moon">
+          <path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8.2 8.2 0 1 0 10.1 10.1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
+        </svg>
+        <span id="themeLabel">Dark mode</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="pinned" id="pinned">
+    <div class="pinned-inner">
+      <button type="button" class="answer-headline" id="answerHeadline" aria-expanded="false" data-explain="size"></button>
+
+      <div class="answers" id="answers">
+        <button type="button" class="answer" id="ansSavingBtn" data-explain="saving" aria-expanded="false">
+          <span class="answer-label" id="ansSavingLabel">Saving a year</span>
+          <strong class="answer-value" id="ansSaving"></strong>
+          <span class="answer-note" id="ansSavingNote" hidden></span>
+        </button>
+        <button type="button" class="answer" id="ansPayBtn" data-explain="pay" aria-expanded="false">
+          <span class="answer-label" id="ansPayLabel">You pay</span>
+          <strong class="answer-value" id="ansPay"></strong>
+          <span class="answer-note" id="ansPayNote" hidden></span>
+        </button>
+        <button type="button" class="answer" id="ansPaybackBtn" data-explain="payback" aria-expanded="false">
+          <span class="answer-label" id="ansPaybackLabel">Money back in</span>
+          <strong class="answer-value" id="ansPayback"></strong>
+          <span class="answer-note" id="ansPaybackNote" hidden></span>
+        </button>
+      </div>
+
+      <div class="explain-box" id="explainBox" hidden>
+        <div class="explain-copy">
+          <strong id="explainTitle"></strong>
+          <p id="explainText"></p>
+        </div>
+        <button type="button" class="explain-close" id="explainClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+        </button>
+      </div>
+
+      <nav class="jumps" id="jumps" aria-label="Jump to a section">
+        <button type="button" class="jump" data-jump="use">Use</button>
+        <button type="button" class="jump" data-jump="panels">Panels</button>
+        <button type="button" class="jump" data-jump="money">Money</button>
+        <button type="button" class="jump" data-jump="thirty">30 years</button>
+      </nav>
+    </div>
+  </div>
+
+  <main id="main" class="page" tabindex="-1">
+    <div class="restore-note" id="restoreNote" hidden></div>
+    <div class="warnings" id="warnings" hidden></div>
+
+    <div id="sections"></div>
+
+    <footer class="footer">
+      <p id="rulesLine"></p>
+      <p><a id="portalLink" href="https://pmsuryaghar.gov.in/" target="_blank" rel="noopener noreferrer"></a></p>
+      <p class="footer-small" id="savedNote"></p>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <section class="print-summary" id="printSummary" aria-hidden="true"></section>
+
+  <noscript>
+    <div class="noscript">This planner needs JavaScript to work. Please turn it on in your browser.</div>
+  </noscript>
+</body>
+</html>
