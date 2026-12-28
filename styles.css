@@ -17,6 +17,12 @@
   --sun-soft: #f8e8cf;
   --unit-made: #9a560c;
   --unit-used: var(--accent);
+  --metric-money: #8f2e55;
+  --metric-power: #1a5c8a;
+  --metric-area: #5c5a10;
+  --metric-percent: #6a3d9e;
+  --metric-time: #3d3f96;
+  --metric-count: #4a4f63;
   --credit: #0e6557;
   --credit-soft: #e0efe9;
   --warn: #7d4d0b;
@@ -50,6 +56,12 @@
     --sun-soft: #362a19;
     --unit-made: #efb65e;
     --unit-used: var(--accent);
+    --metric-money: #f2a6bd;
+    --metric-power: #86c8f2;
+    --metric-area: #d9d27a;
+    --metric-percent: #cbb0f5;
+    --metric-time: #a9adf5;
+    --metric-count: #c3cfd6;
     --credit: #7ad4bf;
     --credit-soft: #173a31;
     --warn: #f1c36c;
@@ -80,6 +92,12 @@
   --sun-soft: #f8e8cf;
   --unit-made: #9a560c;
   --unit-used: var(--accent);
+  --metric-money: #8f2e55;
+  --metric-power: #1a5c8a;
+  --metric-area: #5c5a10;
+  --metric-percent: #6a3d9e;
+  --metric-time: #3d3f96;
+  --metric-count: #4a4f63;
   --credit: #0e6557;
   --credit-soft: #e0efe9;
   --warn: #7d4d0b;
@@ -109,6 +127,12 @@
   --sun-soft: #362a19;
   --unit-made: #efb65e;
   --unit-used: var(--accent);
+  --metric-money: #f2a6bd;
+  --metric-power: #86c8f2;
+  --metric-area: #d9d27a;
+  --metric-percent: #cbb0f5;
+  --metric-time: #a9adf5;
+  --metric-count: #c3cfd6;
   --credit: #7ad4bf;
   --credit-soft: #173a31;
   --warn: #f1c36c;
@@ -298,9 +322,12 @@ a { color: var(--accent); text-underline-offset: 3px; }
   color: var(--sun);
   font-weight: 650;
 }
-#ansSavingBtn .answer-value { color: var(--credit); }
+/* The pinned answers follow the same colour code: saving and what you pay
+   are money figures (plum), money back is a time figure (indigo). A negative
+   saving is a warning, so it keeps the danger colour. */
+#ansSavingBtn .answer-value { color: var(--metric-money); }
 #ansSavingBtn .answer-value.is-negative { color: var(--danger); }
-#ansPayBtn .answer-value { color: var(--ink); }
+#ansPayBtn .answer-value { color: var(--metric-money); }
 
 .explain-box {
   display: flex;
@@ -503,6 +530,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
   letter-spacing: -0.01em;
   padding: 8px 4px;
   outline: none;
+  color: inherit;
   -moz-appearance: textfield;
   appearance: textfield;
 }
@@ -510,8 +538,20 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .stepper-box input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .stepper-box input::placeholder { color: var(--muted); font-weight: 500; font-size: 16px; letter-spacing: 0; opacity: 0.9; }
 .stepper-unit { flex: none; align-self: center; font-size: 14px; font-weight: 650; color: var(--muted); white-space: nowrap; padding-right: 4px; }
+/* The typed number and its unit share the colour of their kind. The input
+   takes the box colour, while the unit word has its own tone class. */
+.stepper-box.metric-money { color: var(--metric-money); }
+.stepper-box.metric-power { color: var(--metric-power); }
+.stepper-box.metric-area { color: var(--metric-area); }
+.stepper-box.metric-percent { color: var(--metric-percent); }
+.stepper-box.metric-time { color: var(--metric-time); }
+.stepper-box.metric-count { color: var(--metric-count); }
+.stepper-box.unit-used { color: var(--unit-used); }
+.stepper-box.unit-made { color: var(--unit-made); }
 .stepper-box.is-money input { font-size: 21px; }
 
+/* The small boxes hide the unit word on phones (the label above already
+   says W or h), so colouring the box itself still tints the number. */
 .stepper-sm .stepper-box { min-height: 40px; border-radius: 11px; }
 .stepper-sm .step-btn { width: 33px; min-height: 36px; font-size: 20px; }
 .stepper-sm .stepper-box input { font-size: 15px; padding: 6px 2px; }
@@ -678,6 +718,22 @@ a { color: var(--accent); text-underline-offset: 3px; }
   .stepper-sm .stepper-unit { display: none; }
 }
 
+/* What each appliance uses on its own: power, units used a day and a month.
+   Sits under the three boxes and lines up with them. */
+.appliance-usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 7px;
+  padding-left: 43px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.usage-item { white-space: nowrap; }
+.usage-label { color: var(--muted); }
+.usage-value { font-weight: 750; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .appliance-usage { padding-left: 0; } }
+
 .empty-note { padding: 10px 0; color: var(--muted); font-size: 14.5px; }
 
 .custom-form { padding: 12px; background: var(--surface-2); border-radius: 14px; margin-top: 10px; }
@@ -699,6 +755,39 @@ a { color: var(--accent); text-underline-offset: 3px; }
    green = used at home. Every number carries the matching word too. */
 .unit-made { color: var(--unit-made); }
 .unit-used { color: var(--unit-used); }
+
+/* A colour code for every other kind of number, on top of the made/used
+   pair: money (plum), power in kW/W/kWh/Ah (blue), area in m2 (olive),
+   percent (purple), time in years/hours/days/months (indigo) and plain
+   counts (slate). Status colours (credit green, warning amber, danger red)
+   are declared later and still win wherever they apply. */
+.metric-money { color: var(--metric-money); }
+.metric-power { color: var(--metric-power); }
+.metric-area { color: var(--metric-area); }
+.metric-percent { color: var(--metric-percent); }
+.metric-time { color: var(--metric-time); }
+.metric-count { color: var(--metric-count); }
+
+/* Tables and detail rows set their own text colour, so repeat the tones
+   there with enough weight to win over those rules. */
+.kv dd.metric-money, .compare-table td.metric-money,
+.year-table thead th.metric-money, .year-table td.metric-money,
+.thirty-table thead th.metric-money, .thirty-table td.metric-money { color: var(--metric-money); }
+.kv dd.metric-power, .compare-table td.metric-power,
+.year-table thead th.metric-power, .year-table td.metric-power,
+.thirty-table thead th.metric-power, .thirty-table td.metric-power { color: var(--metric-power); }
+.kv dd.metric-area, .compare-table td.metric-area,
+.year-table thead th.metric-area, .year-table td.metric-area,
+.thirty-table thead th.metric-area, .thirty-table td.metric-area { color: var(--metric-area); }
+.kv dd.metric-percent, .compare-table td.metric-percent,
+.year-table thead th.metric-percent, .year-table td.metric-percent,
+.thirty-table thead th.metric-percent, .thirty-table td.metric-percent { color: var(--metric-percent); }
+.kv dd.metric-time, .compare-table td.metric-time,
+.year-table thead th.metric-time, .year-table td.metric-time,
+.thirty-table thead th.metric-time, .thirty-table td.metric-time { color: var(--metric-time); }
+.kv dd.metric-count, .compare-table td.metric-count,
+.year-table thead th.metric-count, .year-table td.metric-count,
+.thirty-table thead th.metric-count, .thirty-table td.metric-count { color: var(--metric-count); }
 
 .output-box {
   margin-top: 16px;
@@ -793,7 +882,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 }
 .subsidy-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
 .subsidy-label { font-size: 14.5px; font-weight: 700; }
-.subsidy-amount { font-size: 24px; font-weight: 820; letter-spacing: -0.02em; color: var(--accent); line-height: 1.2; }
+.subsidy-amount { font-size: 24px; font-weight: 820; letter-spacing: -0.02em; color: var(--metric-money); line-height: 1.2; }
 .subsidy-panel p { font-size: 13.5px; line-height: 1.42; color: var(--ink); margin-top: 7px; }
 .subsidy-panel .notice { color: var(--muted); }
 .subsidy-panel .notice-warn { color: var(--warn); font-weight: 600; }
@@ -879,6 +968,10 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .kv dd .tag { margin-left: 4px; }
 .kv dd.is-credit { color: var(--credit); }
 .kv dd.is-warn { color: var(--warn); }
+/* The picked-year card: a bill with solar below zero is credit (green) and
+   money so far ahead/behind is green or amber, matching the 30-year table. */
+.year-kv dd.is-credit { color: var(--credit); }
+.year-kv dd.is-warn { color: var(--warn); }
 .kv dd small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 1px; }
 
 .compare-hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
@@ -908,6 +1001,10 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .thirty-headline { font-size: 19px; font-weight: 760; line-height: 1.4; letter-spacing: -0.01em; }
 .thirty-headline .thirty-ahead.ahead { color: var(--credit); }
 .thirty-headline .thirty-ahead.behind { color: var(--warn); }
+/* When you are behind after 30 years, the whole sentence is a warning, so its
+   figures take the warning colour too instead of the money/time tones. */
+.thirty-headline .thirty-ahead.behind .metric-money,
+.thirty-headline .thirty-ahead.behind .metric-time { color: inherit; }
 .thirty-sub { margin-top: 4px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
 
 .thirty-explorer {
@@ -951,6 +1048,9 @@ a { color: var(--accent); text-underline-offset: 3px; }
   height: 100%;
   border-radius: 6px 6px 0 0;
 }
+/* Zoomed-in views keep all 30 columns in the page but hide the years
+   outside the window, so the ones that show share the width. */
+.chart-col[hidden] { display: none; }
 .chart-col.is-selected { background: var(--accent-soft); }
 .chart-bar {
   position: absolute;
@@ -986,7 +1086,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
   z-index: 3;
   padding: 0 3px;
   background: var(--surface-2);
-  color: var(--muted);
+  color: var(--metric-money);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.25;
@@ -1001,7 +1101,36 @@ a { color: var(--accent); text-underline-offset: 3px; }
   color: var(--muted);
   line-height: 1.2;
 }
+.chart-plot.is-zoomed .chart-bar { max-width: 28px; }
 .chart-hint { margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+
+/* Zoom controls under the chart: close in, go back out, or show all 30 years. */
+.chart-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+.chart-zoom-range { font-size: 12.5px; font-weight: 700; color: var(--muted); line-height: 1.3; }
+.chart-zoom-btns { display: flex; align-items: center; gap: 6px; }
+.zoom-btn, .zoom-all {
+  min-height: 44px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 750;
+  line-height: 1;
+  touch-action: manipulation;
+}
+.zoom-btn { width: 44px; font-size: 22px; }
+.zoom-all { padding: 0 12px; font-size: 13px; }
+.zoom-btn:hover, .zoom-all:hover { background: var(--surface-2); }
+.zoom-btn:active, .zoom-all:active { background: var(--accent-soft); }
+.zoom-btn:disabled, .zoom-all:disabled { opacity: 0.35; }
 
 .year-card {
   margin-top: 12px;
@@ -1107,7 +1236,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
   gap: 10px;
 }
 .slider-label { font-size: 15px; font-weight: 680; line-height: 1.35; }
-.slider-value { flex: none; font-size: 15px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.slider-value { flex: none; font-size: 15px; font-weight: 800; color: var(--metric-percent); font-variant-numeric: tabular-nums; }
 .slider-range {
   -webkit-appearance: none;
   appearance: none;
@@ -1314,6 +1443,12 @@ a { color: var(--accent); text-underline-offset: 3px; }
     --accent-soft: #eee;
     --unit-made: #111;
     --unit-used: #111;
+    --metric-money: #111;
+    --metric-power: #111;
+    --metric-area: #111;
+    --metric-percent: #111;
+    --metric-time: #111;
+    --metric-count: #111;
     --credit: #111;
     --bg: #fff;
   }

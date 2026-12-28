@@ -41,17 +41,164 @@
       F.money(Math.abs(ahead)) + '.';
   }
 
-  function thirtyPaybackNote(r, F) {
+  function thirtyPaybackNoteParts(r, F) {
     var p = r.payback;
-    if (r.size.panels === 0 || p.years === null || p.year === null || p.years === 0) return '';
-    if (p.years === Math.round(p.years)) return '';
-    return 'That is about ' + F.trim(p.years, 1) + ' ' + plural(p.years, 'year') + ' after you pay.';
+    if (r.size.panels === 0 || p.years === null || p.year === null || p.years === 0) return [];
+    if (p.years === Math.round(p.years)) return [];
+    return [
+      { text: 'That is about ' },
+      { text: F.trim(p.years, 1) + ' ' + plural(p.years, 'year'), tone: 'metric-time' },
+      { text: ' after you pay.' }
+    ];
   }
+  function thirtyPaybackNote(r, F) { return textOfParts(thirtyPaybackNoteParts(r, F)); }
+
+  function thirtyCareOnParts(amount, F) {
+    return [
+      { text: 'Each year\u2019s saving is after your care cost of ' },
+      { text: F.money(amount), tone: 'metric-money' },
+      { text: ' a year.' }
+    ];
+  }
+  function thirtyCareOnNote(amount, F) { return textOfParts(thirtyCareOnParts(amount, F)); }
 
   function thirtyMoneySoFar(value, F) {
     if (Math.abs(value) < 0.5) return 'Back to even';
     return value > 0 ? 'Ahead by ' + F.money(value) : 'Behind by ' + F.money(-value);
   }
+
+  // Numbers can carry a colour code for their kind: money, power (kW), area
+  // (m2), percent, time (years/hours) or a plain count. Parts let the screen
+  // colour each number in a sentence without the words changing.
+  function textOfParts(parts) {
+    return parts.map(function (part) { return part.text; }).join('');
+  }
+
+  function pinnedHeadlineParts(r) {
+    if (r.size.panels === 0) {
+      return [{
+        text: r.inputs.monthlyUnits > 0 ? 'No panels in this plan yet' : 'Add your electricity use to start'
+      }];
+    }
+    return [
+      { text: r.size.panels + ' ' + plural(r.size.panels, 'panel', 'panels'), tone: 'metric-count' },
+      { text: ' \u00B7 ' },
+      { text: F_kw(r.size.systemKw), tone: 'metric-power' },
+      { text: ' \u00B7 covers ' },
+      { text: pctText(r.size.shareOfUseCovered), tone: 'metric-percent' },
+      { text: ' of your use' }
+    ];
+  }
+
+  // 30-year top line as coloured pieces. The year is a time figure and the
+  // amount is a money figure; the words around them stay plain.
+  function thirtyBackParts(r, F) {
+    var p = r.payback;
+    if (r.size.panels > 0 && p.years !== null && p.year !== null && p.years > 0) {
+      return [
+        { text: 'Money back in ' },
+        { text: 'year ' + p.year, tone: 'metric-time' },
+        { text: '.' }
+      ];
+    }
+    return [{ text: thirtyBackLine(r, F) }];
+  }
+
+  function thirtyAheadParts(r, F) {
+    if (r.size.panels === 0) return [];
+    var ahead = r.totals.aheadAfter30;
+    return [
+      { text: 'After ' },
+      { text: '30 years', tone: 'metric-time' },
+      { text: ' you are ' + (ahead >= 0 ? 'ahead by ' : 'behind by ') },
+      { text: F.money(Math.abs(ahead)), tone: 'metric-money' },
+      { text: '.' }
+    ];
+  }
+
+  // Small sentences that sit beside an input. Same words as the plain
+  // versions below, with the figure coloured so it matches its kind.
+  function useUnitsBillParts(amount, F) {
+    return [
+      { text: 'That is about ' },
+      { text: F.money(amount), tone: 'metric-money' },
+      { text: ' a month at your rate.' }
+    ];
+  }
+  function useUnitsBillLine(amount, F) { return textOfParts(useUnitsBillParts(amount, F)); }
+
+  function useBillHelpParts(units, rate, F) {
+    return [
+      { text: 'At ' },
+      { text: F.money(rate, 2), tone: 'metric-money' },
+      { text: ' a unit, this bill is about ' },
+      { text: F.trim(units, 0) + ' units', tone: 'unit-used' },
+      { text: ' used a month.' }
+    ];
+  }
+  function useBillHelp(units, rate, F) { return textOfParts(useBillHelpParts(units, rate, F)); }
+
+  function panelsFitsRoofParts(fit) {
+    return [
+      { text: 'Your free roof space fits about ' },
+      { text: fit + ' ' + plural(fit, 'panel', 'panels'), tone: 'metric-count' },
+      { text: '.' }
+    ];
+  }
+  function panelsFitsRoof(fit) { return textOfParts(panelsFitsRoofParts(fit)); }
+
+  function moneyEstimateParts(amount, F) {
+    return [
+      { text: 'No quote typed yet, so this is an estimate: ' },
+      { text: F.money(amount), tone: 'metric-money' },
+      { text: '. Check this with an installer.' }
+    ];
+  }
+  function moneyEstimateLine(amount, F) { return textOfParts(moneyEstimateParts(amount, F)); }
+
+  function moneyTypedParts(amount, F) {
+    return [
+      { text: 'Using the price you typed: ' },
+      { text: F.money(amount), tone: 'metric-money' },
+      { text: '.' }
+    ];
+  }
+  function moneyTypedLine(amount, F) { return textOfParts(moneyTypedParts(amount, F)); }
+
+  function moneyTypedZeroParts() {
+    return [
+      { text: 'Using the price you typed: ' },
+      { text: '\u20B90', tone: 'metric-money' },
+      { text: '.' }
+    ];
+  }
+
+  function subsidyAutomaticParts(amount, F) {
+    return [
+      { text: 'Automatic amount for this choice: ' },
+      { text: F.money(amount), tone: 'metric-money' },
+      { text: '.' }
+    ];
+  }
+  function subsidyAutomaticLine(amount, F) { return textOfParts(subsidyAutomaticParts(amount, F)); }
+
+  function inverterSuggestedParts(kw) {
+    return [
+      { text: 'Our suggestion for this system: ' },
+      { text: F_kw(kw), tone: 'metric-power' },
+      { text: '.' }
+    ];
+  }
+  function inverterSuggestedLine(kw) { return textOfParts(inverterSuggestedParts(kw)); }
+
+  function inverterOwnParts(kw) {
+    return [
+      { text: 'Your quote says ' },
+      { text: F_kw(kw), tone: 'metric-power' },
+      { text: '; the suggestion above is for this system.' }
+    ];
+  }
+  function inverterOwnLine(kw) { return textOfParts(inverterOwnParts(kw)); }
 
   var en = {
     meta: {
@@ -96,15 +243,9 @@
 
     pinned: {
       ariaLabel: 'Your answer',
+      headlineParts: pinnedHeadlineParts,
       headline: function (r) {
-        if (r.size.panels === 0) {
-          return r.inputs.monthlyUnits > 0
-            ? 'No panels in this plan yet'
-            : 'Add your electricity use to start';
-        }
-        var cover = pctText(r.size.shareOfUseCovered);
-        return r.size.panels + ' ' + plural(r.size.panels, 'panel', 'panels') + ' \u00B7 ' +
-          F_kw(r.size.systemKw) + ' \u00B7 covers ' + cover + ' of your use';
+        return textOfParts(pinnedHeadlineParts(r));
       },
       savingLabel: 'Saving a year',
       payLabel: 'You pay',
@@ -329,13 +470,13 @@
         modes: { units: 'Units', rupees: 'Rupee bill', appliances: 'Appliances' },
         unitsLabel: 'Units used a month',
         unitsHelp: 'Find the units used on your electricity bill.',
-        unitsBillLine: function (amount, F) { return 'That is about ' + F.money(amount) + ' a month at your rate.'; },
+        unitsBillLine: useUnitsBillLine,
+        unitsBillLineParts: useUnitsBillParts,
         customFallback: 'Custom item',
         allAdded: 'All the extra items are in your list above.',
         billLabel: 'Monthly electricity bill (\u20B9)',
-        billHelp: function (units, rate, F) {
-          return 'At ' + F.money(rate, 2) + ' a unit, this bill is about ' + F.trim(units, 0) + ' units used a month.';
-        },
+        billHelp: useBillHelp,
+        billHelpParts: useBillHelpParts,
         billEmptyHelp: 'Type a bill amount. Units are worked out from your rate in Money.',
         appliancesIntro: 'Start from the list below. Change the count, watts or hours for anything that is not right for your home.',
         quickAddTitle: 'Add more',
@@ -354,6 +495,12 @@
         totalDay: 'Units used a day',
         totalMonth: 'Units used a month',
         totalsHelp: 'Units used a month fill your electricity use. Totals sit here, after the inputs.',
+        usagePower: 'Power',
+        usageDay: 'Units used a day',
+        usageMonth: 'Units used a month',
+        usagePowerValue: function (kw, F) { return F.trim(kw, 2) + ' kW'; },
+        usageDayValue: function (units, F) { return F.trim(units, 2) + ' units'; },
+        usageMonthValue: function (units, F) { return F.trim(units, 2) + ' units'; },
         emptyList: 'No appliances in the list. Add one below or reset the list.'
       },
 
@@ -377,7 +524,8 @@
         roofNeeded: 'Roof space needed',
         yearOne: 'Units made a month in year 1',
         coverUse: 'Share of your use covered',
-        fitsRoof: function (fit) { return 'Your free roof space fits about ' + fit + ' ' + plural(fit, 'panel', 'panels') + '.'; },
+        fitsRoof: panelsFitsRoof,
+        fitsRoofParts: panelsFitsRoofParts,
         yr: 'yr'
       },
 
@@ -425,6 +573,13 @@
         ah: 'At 48 V, about',
         backupSummary: 'Backup for',
         backupSummaryValue: function (watts, hours) { return watts + ' W for ' + F_hours(hours); },
+        backupSummaryParts: function (watts, hours, F) {
+          return [
+            { text: F.trim(watts, 0) + ' W', tone: 'metric-power' },
+            { text: ' for ' },
+            { text: F.trim(hours, 1) + ' ' + plural(hours, 'hour'), tone: 'metric-time' }
+          ];
+        },
         savingNote: 'For now this battery only keeps chosen things running in a power cut. It does not change your yearly saving.'
       },
 
@@ -436,12 +591,13 @@
         priceLabel: 'Total installation price (\u20B9)',
         priceHelp: 'Type the total price from your quote. Leave it blank to see an estimate.',
         pricePlaceholder: 'Type your quote',
-        estimateLine: function (amount, F) {
-          return 'No quote typed yet, so this is an estimate: ' + F.money(amount) + '. Check this with an installer.';
-        },
+        estimateLine: moneyEstimateLine,
+        estimateLineParts: moneyEstimateParts,
         estimateShort: 'Estimate',
-        typedLine: function (amount, F) { return 'Using the price you typed: ' + F.money(amount) + '.'; },
+        typedLine: moneyTypedLine,
+        typedLineParts: moneyTypedParts,
         typedZero: 'Using the price you typed: \u20B90.',
+        typedZeroParts: moneyTypedZeroParts,
         subsidyTitle: 'Subsidy',
         subsidyValue: function (amount, F) { return F.money(amount) + ' off your price'; },
         subsidyNone: '\u20B90 for this choice',
@@ -462,7 +618,8 @@
         subsidyAmountPlaceholder: 'Automatic',
         subsidyAmountHelp: 'Leave blank to use the automatic central subsidy. If your state or another scheme adds more, add both and type the total here.',
         subsidyAmountTyped: 'You typed this subsidy amount yourself. It replaces the automatic amount.',
-        subsidyAutomaticLine: function (amount, F) { return 'Automatic amount for this choice: ' + F.money(amount) + '.'; },
+        subsidyAutomaticLine: subsidyAutomaticLine,
+        subsidyAutomaticLineParts: subsidyAutomaticParts,
         subsidyUseAutomatic: 'Use the automatic amount',
         specialLabel: 'My home is in a special-category area',
         specialHelp: 'Check this on the official list before relying on the higher amount.',
@@ -484,7 +641,8 @@
         inverterMake: 'Inverter make',
         inverterMakePlaceholder: 'For example: Growatt',
         inverterKw: 'Inverter size on the quote (kW)',
-        inverterSuggested: function (kw) { return 'Our suggestion for this system: ' + F_kw(kw) + '.'; },
+        inverterSuggested: inverterSuggestedLine,
+        inverterSuggestedParts: inverterSuggestedParts,
         inverterThreePhase: 'Above 5 kW, ask your installer about a three-phase connection.',
         warrantyYears: 'Warranty (years)',
         warrantyHelp: 'Ask what the warranty covers: panels, inverter, battery and installation work.'
@@ -513,7 +671,10 @@
         hint: 'Money back, what you are ahead by, and the full table',
         backLine: thirtyBackLine,
         aheadLine: thirtyAheadLine,
+        backParts: thirtyBackParts,
+        aheadParts: thirtyAheadParts,
         paybackNote: thirtyPaybackNote,
+        paybackNoteParts: thirtyPaybackNoteParts,
         headline: function (r, F) {
           var ahead = thirtyAheadLine(r, F);
           return thirtyBackLine(r, F) + (ahead ? ' ' + ahead : '');
@@ -521,14 +682,28 @@
         chartTitle: 'Money so far',
         chartLegendBehind: 'Still to get back',
         chartLegendAhead: 'Ahead',
-        chartHint: 'Tap a year, or drag across the chart, to see its numbers.',
-        chartAria: function (r, F) {
-          var first = r.years[0];
-          var last = r.years[r.years.length - 1];
-          return 'Money so far over 30 years. Year 1: ' +
-            thirtyMoneySoFar(first.cumulativeNet, F).toLowerCase() + '. Year 30: ' +
+        chartHint: 'Tap a year, or drag across the chart, to see its numbers. Use zoom in to look closely at a few years.',
+        chartAria: function (r, F, from, to) {
+          var start = from || 1;
+          var end = to || 30;
+          var first = r.years[start - 1] || r.years[0];
+          var last = r.years[end - 1] || r.years[r.years.length - 1];
+          if (start === 1 && end === 30) {
+            return 'Money so far over 30 years. Year 1: ' +
+              thirtyMoneySoFar(first.cumulativeNet, F).toLowerCase() + '. Year 30: ' +
+              thirtyMoneySoFar(last.cumulativeNet, F).toLowerCase() + '.';
+          }
+          return 'Money so far, years ' + start + ' to ' + end + '. Year ' + start + ': ' +
+            thirtyMoneySoFar(first.cumulativeNet, F).toLowerCase() + '. Year ' + end + ': ' +
             thirtyMoneySoFar(last.cumulativeNet, F).toLowerCase() + '.';
         },
+        zoomLabel: 'Chart zoom',
+        zoomIn: 'Zoom in',
+        zoomOut: 'Zoom out',
+        zoomReset: 'Show all',
+        zoomResetAria: 'Show all 30 years',
+        zoomAll: 'All 30 years',
+        zoomRange: function (from, to) { return 'Years ' + from + '\u2013' + to; },
         yearTitle: function (year) { return 'Year ' + year; },
         yearOf: 'of 30',
         prevYear: 'Show the year before',
@@ -547,9 +722,8 @@
         moneySoFar: thirtyMoneySoFar,
         negativeBillHint: 'credit at the yearly settlement',
         negativeNote: 'A bill with solar below zero is credit you receive at the yearly settlement.',
-        careOnNote: function (amount, F) {
-          return 'Each year\u2019s saving is after your care cost of ' + F.money(amount) + ' a year.';
-        },
+        careOnNote: thirtyCareOnNote,
+        careOnNoteParts: thirtyCareOnParts,
         offgridNote: 'With no grid connection there is no power company bill. Bill without solar shows what those units would have cost at your rate.',
         milestoneTitle: 'Key years',
         milestoneYear: function (year) { return 'Year ' + year; },
@@ -644,7 +818,14 @@
           threePhaseShort: 'Ask about three-phase.',
           unitsValue: function (value, F) { return F.trim(value, 1) + ' units'; },
           backupValue: function (watts, hours, F) {
-            return F.trim(watts, 0) + ' W for ' + F.trim(hours, 1) + ' ' + plural(hours, 'hour');
+            return textOfParts(en.details.common.backupParts(watts, hours, F));
+          },
+          backupParts: function (watts, hours, F) {
+            return [
+              { text: F.trim(watts, 0) + ' W', tone: 'metric-power' },
+              { text: ' for ' },
+              { text: F.trim(hours, 1) + ' ' + plural(hours, 'hour'), tone: 'metric-time' }
+            ];
           },
           ahValue: function (ah) { return Math.round(ah) + ' Ah'; },
           percentValue: function (fraction) { return pctText(fraction); },
@@ -690,7 +871,8 @@
           cover: 'Share of your use covered in year 1',
           inverter: 'Inverter size to ask for',
           approvedLoad: 'Approved load on your bill',
-          inverterOwn: function (kw) { return 'Your quote says ' + F_kw(kw) + '; the suggestion above is for this system.'; }
+          inverterOwn: inverterOwnLine,
+          inverterOwnParts: inverterOwnParts
         },
         monthlyTitle: 'Monthly bill (year 1 average)',
         monthlyRows: {

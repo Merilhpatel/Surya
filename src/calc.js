@@ -170,23 +170,37 @@
     return bill / rate;
   }
 
+  // One appliance on its own: how much power it draws when running, and the
+  // units it uses in a day and in a month (count x watts x hours / 1000).
+  function applianceUsage(item, daysPerMonth) {
+    var it = item || {};
+    var days = positiveOr(daysPerMonth, T.daysPerMonth);
+    var count = nonNegativeOr(it.count, 0);
+    var watts = nonNegativeOr(it.watts, 0);
+    var hours = nonNegativeOr(it.hours, 0);
+    var dailyKwh = (count * watts * hours) / 1000;
+
+    return {
+      powerKw: (count * watts) / 1000,
+      unitsPerDay: dailyKwh,
+      unitsPerMonth: dailyKwh * days
+    };
+  }
+
   function applianceTotals(items, daysPerMonth) {
     var list = Array.isArray(items) ? items : [];
     var days = positiveOr(daysPerMonth, T.daysPerMonth);
-    var totalWatts = 0;
+    var totalPowerKw = 0;
     var dailyKwh = 0;
 
     for (var i = 0; i < list.length; i++) {
-      var item = list[i] || {};
-      var count = nonNegativeOr(item.count, 0);
-      var watts = nonNegativeOr(item.watts, 0);
-      var hours = nonNegativeOr(item.hours, 0);
-      totalWatts += count * watts;
-      dailyKwh += (count * watts * hours) / 1000;
+      var usage = applianceUsage(list[i], days);
+      totalPowerKw += usage.powerKw;
+      dailyKwh += usage.unitsPerDay;
     }
 
     return {
-      totalPowerKw: totalWatts / 1000,
+      totalPowerKw: totalPowerKw,
       unitsPerDay: dailyKwh,
       unitsPerMonth: dailyKwh * days
     };
@@ -679,6 +693,7 @@
     calculate: calculate,
     resolveInputs: resolveInputs,
     unitsFromBill: unitsFromBill,
+    applianceUsage: applianceUsage,
     applianceTotals: applianceTotals,
     ageingFactor: ageingFactor,
     maxPanelsForRoof: maxPanelsForRoof,

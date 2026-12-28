@@ -4,7 +4,7 @@
   "private": true,
   "description": "Plain-language home rooftop solar planner for India",
   "scripts": {
-    "test": "node --test tests/calc.test.cjs tests/state.test.cjs tests/thirty-text.test.cjs tests/units-text.test.cjs",
+    "test": "node --test tests/calc.test.cjs tests/state.test.cjs tests/thirty-text.test.cjs tests/units-text.test.cjs tests/metrics-text.test.cjs",
     "serve": "node tools/serve.cjs"
   }
 }

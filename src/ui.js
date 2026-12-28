@@ -42,6 +42,10 @@
   var toastTimer = null;
   var customDraft = { count: 1, watts: 100, hours: 1 };
   var selectedYear = null; // chosen in the 30-year chart/table; null follows payback year
+  // Chart zoom: how many years are shown side by side. 0 = all 30 years.
+  var ZOOM_WINDOWS = [30, 15, 10, 5, 3];
+  var chartZoomIndex = 0;
+  var chartWindowStart = 1;
   var nativeShareAvailable = !!(navigator.share && window.isSecureContext);
 
   /* ------------------------------------------------------------------ */
@@ -91,6 +95,18 @@
 
   function setHidden(node, hidden) {
     if (node && node.hidden !== !!hidden) node.hidden = !!hidden;
+  }
+
+  // Parts are short pieces of a sentence, some with a colour tone (for
+  // example the money figure in "Ahead by Rs 500"). Plain pieces stay ink.
+  function renderToneParts(node, parts) {
+    if (!node) return;
+    clear(node);
+    parts.forEach(function (part) {
+      if (!part || !part.text) return;
+      if (part.tone) node.appendChild(h('span', { className: part.tone, text: part.text }));
+      else node.appendChild(document.createTextNode(part.text));
+    });
   }
 
   function syncPlainInput(node, value) {
@@ -157,8 +173,10 @@
   }
 
   // opts: get, set, step, min, max, decimals, unit, placeholder, small,
-  //       ariaLabel, blank, blankFrom, group, prefix. set() must only change
-  //       state; the stepper calls changed() itself.
+  //       ariaLabel, blank, blankFrom, group, prefix, tone. set() must only
+  //       change state; the stepper calls changed() itself. tone is a colour
+  //       class (metric-money, metric-power, unit-used...) for the number and
+  //       its unit, so every number keeps the colour of its kind.
   function makeStepper(opts) {
     var input = h('input', {
       type: 'text',
@@ -172,8 +190,9 @@
     var plus = h('button', { type: 'button', className: 'step-btn', 'aria-label': T.a11y.plus, tabindex: '-1', text: '+' });
     // Minus, the box and plus sit inside one fused control so they read as a
     // single field.
-    var box = h('div', { className: 'stepper-box' + (opts.moneyClass ? ' is-money' : '') },
-      minus, input, opts.unit ? h('span', { className: 'stepper-unit', text: opts.unit }) : null, plus);
+    var tone = opts.tone ? ' ' + opts.tone : '';
+    var box = h('div', { className: 'stepper-box' + (opts.moneyClass ? ' is-money' : '') + tone },
+      minus, input, opts.unit ? h('span', { className: 'stepper-unit' + tone, text: opts.unit }) : null, plus);
     var wrap = h('div', { className: 'stepper' + (opts.small ? ' stepper-sm' : '') }, box);
 
     function nudge(dir) {
@@ -398,8 +417,7 @@
     var y1 = r.years[0];
     var cost = r.cost;
 
-    var headline = T.pinned.headline(r, F);
-    setText(byId('answerHeadline'), headline);
+    renderToneParts(byId('answerHeadline'), T.pinned.headlineParts(r));
 
     flashIfChanged(byId('ansSaving'), F.money(y1.saving));
     var savingNode = byId('ansSaving');
@@ -523,6 +541,8 @@
     steppers = [];
     els = {};
     selectedYear = null;
+    chartZoomIndex = 0;
+    chartWindowStart = 1;
     SECTION_ORDER.forEach(function (key) {
       if (BUILDERS[key]) addFold(key, BUILDERS[key]);
     });
@@ -576,7 +596,7 @@
 
     /* Units panel */
     var unitsStepper = makeStepper({
-      group: 'use', ariaLabel: T.sections.use.unitsLabel, unit: T.units.units,
+      group: 'use', ariaLabel: T.sections.use.unitsLabel, unit: T.units.units, tone: 'unit-used',
       get: function () { return state.inputs.monthlyUnits; },
       set: function (v) { state.inputs.monthlyUnits = v; },
       step: 10, min: 0, decimals: 1
@@ -591,7 +611,7 @@
 
     /* Rupee bill panel */
     var billStepper = makeStepper({
-      group: 'use', ariaLabel: T.sections.use.billLabel, unit: '\u20B9', moneyClass: true,
+      group: 'use', ariaLabel: T.sections.use.billLabel, unit: '\u20B9', moneyClass: true, tone: 'metric-money',
       get: function () { return state.ui.billRupees === null ? 0 : state.ui.billRupees; },
       set: function (v) { state.ui.billRupees = v; S.syncUnits(state); },
       step: 100, min: 0, decimals: 0, blankFrom: 0
@@ -614,19 +634,19 @@
     var customName = h('input', { type: 'text', className: 'text-input', id: 'customName', maxlength: '60', placeholder: T.sections.use.customNamePlaceholder, autocomplete: 'off' });
     bindTextInput(customName, function (v) { customDraft.name = v; }, { maxLength: 60 });
     var customCount = makeStepper({
-      group: 'customForm', small: true, ariaLabel: T.sections.use.count,
+      group: 'customForm', small: true, ariaLabel: T.sections.use.count, tone: 'metric-count',
       get: function () { return customDraft.count; },
       set: function (v) { customDraft.count = Math.max(0, Math.round(v)); },
       step: 1, min: 0, decimals: 0
     });
     var customWatts = makeStepper({
-      group: 'customForm', small: true, ariaLabel: T.sections.use.watts, unit: 'W',
+      group: 'customForm', small: true, ariaLabel: T.sections.use.watts, unit: 'W', tone: 'metric-power',
       get: function () { return customDraft.watts; },
       set: function (v) { customDraft.watts = v; },
       step: 10, min: 0, decimals: 0
     });
     var customHours = makeStepper({
-      group: 'customForm', small: true, ariaLabel: T.sections.use.hours, unit: 'h',
+      group: 'customForm', small: true, ariaLabel: T.sections.use.hours, unit: 'h', tone: 'metric-time',
       get: function () { return customDraft.hours; },
       set: function (v) { customDraft.hours = v; },
       step: 0.5, min: 0, decimals: 1
@@ -687,7 +707,7 @@
       h('div', { className: 'btn-row' }, addCustomBtn, resetListBtn)
     );
 
-    els.totalPower = h('strong', { className: 'output-value' });
+    els.totalPower = h('strong', { className: 'output-value metric-power' });
     els.totalDay = h('strong', { className: 'output-value unit-used' });
     els.totalMonth = h('strong', { className: 'output-value unit-used' });
     var applianceTotalsBox = h('div', { className: 'output-box' },
@@ -721,27 +741,29 @@
   function renderApplianceList() {
     var list = els.applianceList;
     if (!list) return;
+    var useText = T.sections.use;
     clearStepperGroup('appliances');
     clear(list);
+    els.applianceUsageRows = [];
     if (!state.ui.appliances.length) {
-      list.appendChild(h('li', { className: 'empty-note', text: T.sections.use.emptyList }));
+      list.appendChild(h('li', { className: 'empty-note', text: useText.emptyList }));
       return;
     }
     state.ui.appliances.forEach(function (item, index) {
       var countStep = makeStepper({
-        group: 'appliances', small: true, ariaLabel: T.sections.use.count,
+        group: 'appliances', small: true, ariaLabel: useText.count, tone: 'metric-count',
         get: function () { return item.count; },
         set: function (v) { item.count = v; },
         step: 1, min: 0, decimals: 0
       });
       var wattsStep = makeStepper({
-        group: 'appliances', small: true, ariaLabel: T.sections.use.watts, unit: 'W',
+        group: 'appliances', small: true, ariaLabel: useText.watts, unit: 'W', tone: 'metric-power',
         get: function () { return item.watts; },
         set: function (v) { item.watts = v; },
         step: 10, min: 0, decimals: 0
       });
       var hoursStep = makeStepper({
-        group: 'appliances', small: true, ariaLabel: T.sections.use.hours, unit: 'h',
+        group: 'appliances', small: true, ariaLabel: useText.hours, unit: 'h', tone: 'metric-time',
         get: function () { return item.hours; },
         set: function (v) { item.hours = v; },
         step: 0.5, min: 0, decimals: 1
@@ -749,7 +771,7 @@
       function mini(label, control) {
         return h('div', { className: 'mini-field' }, h('span', { className: 'mini-label', text: label }), control);
       }
-      var removeBtn = h('button', { type: 'button', className: 'appliance-remove', text: T.sections.use.remove, 'aria-label': T.sections.use.remove + ': ' + applianceName(item) });
+      var removeBtn = h('button', { type: 'button', className: 'appliance-remove', text: useText.remove, 'aria-label': useText.remove + ': ' + applianceName(item) });
       removeBtn.addEventListener('click', function () {
         S.removeAppliance(state, index);
         renderApplianceList();
@@ -761,14 +783,52 @@
         h('span', { className: 'appliance-name', text: applianceName(item) }),
         removeBtn
       );
+
+      // What this one appliance uses on its own: power, units a day and a month.
+      var usagePower = h('strong', { className: 'usage-value metric-power' });
+      var usageDay = h('strong', { className: 'usage-value unit-used' });
+      var usageMonth = h('strong', { className: 'usage-value unit-used' });
+      var usage = h('p', { className: 'appliance-usage' },
+        h('span', { className: 'usage-item' },
+          h('span', { className: 'usage-label', text: useText.usagePower }), ' ', usagePower),
+        h('span', { className: 'usage-item' },
+          h('span', { className: 'usage-label', text: useText.usageDay }), ' ', usageDay),
+        h('span', { className: 'usage-item' },
+          h('span', { className: 'usage-label', text: useText.usageMonth }), ' ', usageMonth)
+      );
+      // The row holds one slice of the appliance list (always the same item
+      // object), so typing or tapping + and - updates its numbers in place.
+      els.applianceUsageRows.push({
+        item: item,
+        power: usagePower,
+        day: usageDay,
+        month: usageMonth,
+        node: usage
+      });
+
       list.appendChild(h('li', { className: 'appliance', 'data-id': item.id },
         head,
         h('div', { className: 'appliance-controls' },
-          mini(T.sections.use.count, countStep.node),
-          mini(T.sections.use.watts, wattsStep.node),
-          mini(T.sections.use.hours, hoursStep.node)
-        )
+          mini(useText.count, countStep.node),
+          mini(useText.watts, wattsStep.node),
+          mini(useText.hours, hoursStep.node)
+        ),
+        usage
       ));
+    });
+    updateApplianceUsage();
+  }
+
+  // Each appliance row shows its own kW, units used a day and units used a
+  // month, worked out by calc.js from its count, watts and hours.
+  function updateApplianceUsage() {
+    var rows = els.applianceUsageRows || [];
+    var useText = T.sections.use;
+    rows.forEach(function (row) {
+      var usage = Calc.applianceUsage(row.item);
+      setText(row.power, useText.usagePowerValue(usage.powerKw, F));
+      setText(row.day, useText.usageDayValue(usage.unitsPerDay, F));
+      setText(row.month, useText.usageMonthValue(usage.unitsPerMonth, F));
     });
   }
 
@@ -781,7 +841,12 @@
     }
     function addChip(source) {
       var name = T.applianceNames[source.id] || source.id;
-      var chip = h('button', { type: 'button', className: 'chip', text: '+ ' + name + ' \u00B7 ' + source.watts + ' W, ' + source.hours + ' h' });
+      var chip = h('button', { type: 'button', className: 'chip' },
+        '+ ' + name + ' \u00B7 ',
+        h('span', { className: 'metric-power', text: source.watts + ' W' }),
+        ', ',
+        h('span', { className: 'metric-time', text: source.hours + ' h' })
+      );
       chip.addEventListener('click', function () {
         S.addQuickAppliance(state, source.id);
         renderApplianceList();
@@ -821,18 +886,19 @@
     }
     var monthly = result.monthly;
     if (els.unitsBillLine) {
-      setText(els.unitsBillLine, T.sections.use.unitsBillLine(monthly.billWithoutSolar, F));
+      renderToneParts(els.unitsBillLine, T.sections.use.unitsBillLineParts(monthly.billWithoutSolar, F));
     }
     if (els.billHelp) {
-      setText(els.billHelp, state.ui.useMode === 'rupees'
-        ? T.sections.use.billHelp(result.inputs.monthlyUnits, result.inputs.rate, F)
-        : T.sections.use.billHelp(0, result.inputs.rate, F));
+      renderToneParts(els.billHelp, T.sections.use.billHelpParts(
+        state.ui.useMode === 'rupees' ? result.inputs.monthlyUnits : 0,
+        result.inputs.rate, F));
     }
     if (els.totalPower) {
       var totals = S.applianceTotalsFor(state);
       setText(els.totalPower, F.trim(totals.totalPowerKw, 2) + ' kW');
       setText(els.totalDay, F.trim(totals.unitsPerDay, 1) + ' units');
       setText(els.totalMonth, F.trim(totals.unitsPerMonth, 1) + ' units');
+      updateApplianceUsage();
     }
   }
 
@@ -842,7 +908,7 @@
 
   BUILDERS.panels = function (body) {
     var countStepper = makeStepper({
-      group: 'panels', ariaLabel: T.sections.panels.countLabel, unit: T.units.panels,
+      group: 'panels', ariaLabel: T.sections.panels.countLabel, unit: T.units.panels, tone: 'metric-count',
       get: function () { return state.inputs.panelsManual === null ? result.size.panels : state.inputs.panelsManual; },
       set: function (v) { state.inputs.panelsManual = Math.max(0, Math.round(v)); },
       step: 1, min: 0, decimals: 0
@@ -865,7 +931,7 @@
     els.suggestPanelsBtn = suggestBtn;
 
     var wattsStepper = makeStepper({
-      group: 'panels', ariaLabel: T.sections.panels.wattsLabel, unit: 'W',
+      group: 'panels', ariaLabel: T.sections.panels.wattsLabel, unit: 'W', tone: 'metric-power',
       get: function () { return state.inputs.panelWatts; },
       set: function (v) { state.inputs.panelWatts = v; },
       step: 50, min: 50, decimals: 0
@@ -874,7 +940,7 @@
     body.appendChild(labeledField('panelsWattsInput', T.sections.panels.wattsLabel, wattsStepper.node, T.sections.panels.wattsHelp));
 
     var effStepper = makeStepper({
-      group: 'panels', ariaLabel: T.sections.panels.efficiencyLabel, unit: '%',
+      group: 'panels', ariaLabel: T.sections.panels.efficiencyLabel, unit: '%', tone: 'metric-percent',
       get: function () { return state.inputs.efficiencyPct; },
       set: function (v) { state.inputs.efficiencyPct = v; },
       step: 1, min: 10, max: 100, decimals: 1
@@ -905,10 +971,10 @@
     body.appendChild(effField);
     els.effPicks = effPicks;
 
-    els.panelSystem = h('strong', { className: 'output-value' });
-    els.panelRoof = h('strong', { className: 'output-value' });
+    els.panelSystem = h('strong', { className: 'output-value metric-power' });
+    els.panelRoof = h('strong', { className: 'output-value metric-area' });
     els.panelUnits = h('strong', { className: 'output-value unit-made' });
-    els.panelCover = h('strong', { className: 'output-value' });
+    els.panelCover = h('strong', { className: 'output-value metric-percent' });
     els.roofFitLine = h('p', { className: 'field-help', id: 'roofFitLine', hidden: true });
     body.appendChild(h('div', { className: 'output-box' },
       h('p', { className: 'output-title', text: T.sections.panels.summaryTitle }),
@@ -950,8 +1016,10 @@
     root.appendChild(dayBarRow(T.picture.made, made, made / scale * 100, 'solar', 'unit-made'));
     root.appendChild(dayBarRow(T.picture.used, used, used / scale * 100, 'used', 'unit-used'));
     if (result.inputs.connection !== 'offgrid') {
-      if (sent > 0) root.appendChild(dayBarRow(T.picture.toGrid, sent, sent / scale * 100, 'extra'));
-      else if (bought > 0) root.appendChild(dayBarRow(T.picture.fromGrid, bought, bought / scale * 100, 'from'));
+      // Extra units sent to the grid were made by the panels; units bought
+      // from the grid are used at home, so both keep the made/used colours.
+      if (sent > 0) root.appendChild(dayBarRow(T.picture.toGrid, sent, sent / scale * 100, 'extra', 'unit-made'));
+      else if (bought > 0) root.appendChild(dayBarRow(T.picture.fromGrid, bought, bought / scale * 100, 'from', 'unit-used'));
     }
     root.appendChild(h('p', { className: 'day-caption', text: T.picture.caption(result, F) }));
   }
@@ -979,7 +1047,7 @@
       setText(els.panelUnits, F.trim(result.years[0].unitsPerMonth, 0) + ' units');
       setText(els.panelCover, Math.round(s.shareOfUseCovered * 100) + '%');
       if (s.roofLimitPanels !== null) {
-        setText(els.roofFitLine, T.sections.panels.fitsRoof(s.roofLimitPanels));
+        renderToneParts(els.roofFitLine, T.sections.panels.fitsRoofParts(s.roofLimitPanels));
         setHidden(els.roofFitLine, false);
       } else {
         setHidden(els.roofFitLine, true);
@@ -1006,7 +1074,7 @@
     els.stateInput = stateInput;
 
     var roofStepper = makeStepper({
-      group: 'connection', ariaLabel: T.sections.connection.roofLabel, unit: 'm\u00B2',
+      group: 'connection', ariaLabel: T.sections.connection.roofLabel, unit: 'm\u00B2', tone: 'metric-area',
       get: function () { return state.inputs.roofAreaM2; },
       set: function (v) { state.inputs.roofAreaM2 = v; },
       step: 5, min: 0, decimals: 1, blank: true, blankFrom: 0,
@@ -1019,7 +1087,7 @@
       roofStepper.node, els.roofHelp));
 
     var loadStepper = makeStepper({
-      group: 'connection', ariaLabel: T.sections.connection.loadLabel, unit: 'kW',
+      group: 'connection', ariaLabel: T.sections.connection.loadLabel, unit: 'kW', tone: 'metric-power',
       get: function () { return state.inputs.approvedLoadKw; },
       set: function (v) { state.inputs.approvedLoadKw = v; },
       step: 0.5, min: 0, decimals: 2, blank: true, blankFrom: 0
@@ -1072,21 +1140,21 @@
     els.typeButtons = typeButtons;
 
     var backupStepper = makeStepper({
-      group: 'battery', ariaLabel: T.sections.connection.backupWatts, unit: 'W',
+      group: 'battery', ariaLabel: T.sections.connection.backupWatts, unit: 'W', tone: 'metric-power',
       get: function () { return state.inputs.battery.backupWatts; },
       set: function (v) { state.inputs.battery.backupWatts = v; },
       step: 100, min: 0, decimals: 0
     });
     backupStepper.input.id = 'backupWattsInput';
     var hoursStepper = makeStepper({
-      group: 'battery', ariaLabel: T.sections.connection.backupHours, unit: 'h',
+      group: 'battery', ariaLabel: T.sections.connection.backupHours, unit: 'h', tone: 'metric-time',
       get: function () { return state.inputs.battery.hours; },
       set: function (v) { state.inputs.battery.hours = v; },
       step: 1, min: 0, decimals: 1
     });
     hoursStepper.input.id = 'backupHoursInput';
     var priceStepper = makeStepper({
-      group: 'battery', ariaLabel: T.sections.connection.batteryPrice, unit: '\u20B9', moneyClass: true,
+      group: 'battery', ariaLabel: T.sections.connection.batteryPrice, unit: '\u20B9', moneyClass: true, tone: 'metric-money',
       get: function () { return state.inputs.battery.price; },
       set: function (v) { state.inputs.battery.price = v; },
       step: 500, min: 0, decimals: 0, blank: true, blankFrom: 0,
@@ -1097,8 +1165,8 @@
     els.batteryPriceNote = h('p', { className: 'field-help' });
 
     els.batteryBackup = h('strong', { className: 'output-value' });
-    els.batteryCapacity = h('strong', { className: 'output-value' });
-    els.batteryAh = h('strong', { className: 'output-value' });
+    els.batteryCapacity = h('strong', { className: 'output-value metric-power' });
+    els.batteryAh = h('strong', { className: 'output-value metric-power' });
 
     var batteryPanel = h('div', { className: 'block', id: 'batteryPanel' },
       h('p', { className: 'block-title', text: T.sections.connection.batteryTitle }),
@@ -1153,7 +1221,7 @@
       setHidden(els.batteryMissingNote, !missing);
       setText(els.batteryPriceNote, T.sections.connection.batteryPriceHelp);
       if (b) {
-        setText(els.batteryBackup, T.sections.connection.backupSummaryValue(b.backupWatts, b.hours));
+        renderToneParts(els.batteryBackup, T.sections.connection.backupSummaryParts(b.backupWatts, b.hours, F));
         setText(els.batteryCapacity, S.formatKwh(b.capacityKwh));
         setText(els.batteryAh, T.details.common.ahValue(b.ah48v));
       }
@@ -1166,7 +1234,7 @@
 
   BUILDERS.money = function (body) {
     var rateStepper = makeStepper({
-      group: 'money', ariaLabel: T.sections.money.rateLabel, unit: '\u20B9',
+      group: 'money', ariaLabel: T.sections.money.rateLabel, unit: '\u20B9', tone: 'metric-money',
       get: function () { return state.inputs.rate; },
       set: function (v) { state.inputs.rate = v; S.syncUnits(state); },
       step: 0.5, min: 0.1, decimals: 2
@@ -1175,7 +1243,7 @@
     body.appendChild(labeledField('rateInput', T.sections.money.rateLabel, rateStepper.node, T.sections.money.rateHelp));
 
     var priceStepper = makeStepper({
-      group: 'money', ariaLabel: T.sections.money.priceLabel, unit: '\u20B9', moneyClass: true,
+      group: 'money', ariaLabel: T.sections.money.priceLabel, unit: '\u20B9', moneyClass: true, tone: 'metric-money',
       get: function () { return state.inputs.totalPrice; },
       set: function (v) { state.inputs.totalPrice = v; },
       step: 5000, min: 0, decimals: 0, blank: true,
@@ -1194,7 +1262,7 @@
     ));
 
     /* Subsidy panel */
-    els.subsidyAmount = h('strong', { className: 'subsidy-amount' });
+    els.subsidyAmount = h('strong', { className: 'subsidy-amount metric-money' });
     els.subsidyHelp = h('p');
     var specialCheckbox = h('input', { type: 'checkbox', id: 'specialToggle', checked: state.inputs.specialCategory });
     specialCheckbox.addEventListener('change', function () {
@@ -1209,7 +1277,7 @@
 
     /* Manual subsidy override: central subsidy plus any state or local top-up */
     var overrideStepper = makeStepper({
-      group: 'money', ariaLabel: T.sections.money.subsidyAmountLabel, unit: '\u20B9', moneyClass: true,
+      group: 'money', ariaLabel: T.sections.money.subsidyAmountLabel, unit: '\u20B9', moneyClass: true, tone: 'metric-money',
       get: function () { return state.inputs.subsidyOverride; },
       set: function (v) { state.inputs.subsidyOverride = v; },
       step: 5000, min: 0, decimals: 0, blank: true,
@@ -1247,7 +1315,7 @@
 
     /* Export credit: important enough to sit with the other money inputs */
     var exportStepper = makeStepper({
-      group: 'money', ariaLabel: T.sections.money.exportLabel, unit: '\u20B9',
+      group: 'money', ariaLabel: T.sections.money.exportLabel, unit: '\u20B9', tone: 'metric-money',
       get: function () { return state.inputs.exportCredit; },
       set: function (v) { state.inputs.exportCredit = v; },
       step: 0.25, min: 0, decimals: 2
@@ -1258,7 +1326,7 @@
     body.appendChild(exportField);
 
     var riseStepper = makeStepper({
-      group: 'money', ariaLabel: T.sections.money.priceRiseLabel, unit: '%',
+      group: 'money', ariaLabel: T.sections.money.priceRiseLabel, unit: '%', tone: 'metric-percent',
       get: function () { return state.inputs.priceRisePct; },
       set: function (v) { state.inputs.priceRisePct = v; },
       step: 0.5, min: 0, max: 100, decimals: 1
@@ -1281,14 +1349,14 @@
     els.inverterMakeInput = inverterMake;
 
     var inverterKwStepper = makeStepper({
-      group: 'money', ariaLabel: T.sections.money.inverterKw, unit: 'kW',
+      group: 'money', ariaLabel: T.sections.money.inverterKw, unit: 'kW', tone: 'metric-power',
       get: function () { return state.inputs.inverterKw; },
       set: function (v) { state.inputs.inverterKw = v; },
       step: 0.5, min: 0, decimals: 2, blank: true, blankFrom: 0
     });
     inverterKwStepper.input.id = 'inverterKwInput';
     var warrantyStepper = makeStepper({
-      group: 'money', ariaLabel: T.sections.money.warrantyYears, unit: T.units.yearShort,
+      group: 'money', ariaLabel: T.sections.money.warrantyYears, unit: T.units.yearShort, tone: 'metric-time',
       get: function () { return state.inputs.warrantyYears; },
       set: function (v) { state.inputs.warrantyYears = v; },
       step: 1, min: 0, decimals: 1, blank: true, blankFrom: 0
@@ -1320,11 +1388,13 @@
     if (els.priceLine) {
       clear(els.priceLine);
       if (c.isEstimate) {
-        els.priceLine.appendChild(document.createTextNode(T.sections.money.estimateLine(c.systemPrice, F) + ' '));
+        renderToneParts(els.priceLine, T.sections.money.estimateLineParts(c.systemPrice, F));
+        els.priceLine.appendChild(document.createTextNode(' '));
         els.priceLine.appendChild(h('span', { className: 'tag tag-estimate', text: T.app.estimateTag }));
       } else {
-        var text = c.systemPrice === 0 ? T.sections.money.typedZero : T.sections.money.typedLine(c.systemPrice, F);
-        els.priceLine.appendChild(document.createTextNode(text));
+        renderToneParts(els.priceLine, c.systemPrice === 0
+          ? T.sections.money.typedZeroParts()
+          : T.sections.money.typedLineParts(c.systemPrice, F));
         if (r.battery && c.batteryPriceMissing) {
           els.priceLine.appendChild(document.createTextNode(' ' + T.sections.connection.batteryMissing));
         }
@@ -1345,7 +1415,11 @@
       helpText = T.sections.money.subsidyHelpOffgrid;
     }
     setText(els.subsidyHelp, c.isSubsidyOverride ? T.sections.money.subsidyAmountTyped : helpText);
-    setText(els.subsidyAutoLine, c.isSubsidyOverride ? T.sections.money.subsidyAutomaticLine(c.automaticSubsidy, F) : '');
+    if (c.isSubsidyOverride) {
+      renderToneParts(els.subsidyAutoLine, T.sections.money.subsidyAutomaticLineParts(c.automaticSubsidy, F));
+    } else {
+      clear(els.subsidyAutoLine);
+    }
     setHidden(els.specialRow, conn !== 'grid');
     els.specialCheckbox.checked = special;
     setHidden(els.subsidyAutoLine, !c.isSubsidyOverride);
@@ -1367,10 +1441,10 @@
     }
 
     if (els.inverterSuggested) {
-      setText(els.inverterSuggested, T.sections.money.inverterSuggested(r.inverter.suggestedKw));
+      renderToneParts(els.inverterSuggested, T.sections.money.inverterSuggestedParts(r.inverter.suggestedKw));
       var own = r.inputs.inverterKw;
       if (own !== null && own > 0) {
-        setText(els.inverterOwnNote, T.details.systemRows.inverterOwn(own));
+        renderToneParts(els.inverterOwnNote, T.details.systemRows.inverterOwnParts(own));
         setHidden(els.inverterOwnNote, false);
       } else {
         setHidden(els.inverterOwnNote, true);
@@ -1399,7 +1473,7 @@
       h('span', null, T.sections.fineTune.careToggle, h('small', { text: T.sections.fineTune.careHelp }))
     ));
     var careStepper = makeStepper({
-      group: 'fineTune', ariaLabel: T.sections.fineTune.careAmount, unit: '\u20B9', moneyClass: true,
+      group: 'fineTune', ariaLabel: T.sections.fineTune.careAmount, unit: '\u20B9', moneyClass: true, tone: 'metric-money',
       get: function () { return state.inputs.careCostPerYear; },
       set: function (v) { state.inputs.careCostPerYear = v; },
       step: 500, min: 0, decimals: 0
@@ -1414,7 +1488,7 @@
     body.appendChild(h('p', { className: 'block-title', style: 'margin-top:22px', text: T.sections.fineTune.expertTitle }));
 
     var sunStepper = makeStepper({
-      group: 'fineTune', ariaLabel: T.sections.fineTune.sunLabel, unit: 'h',
+      group: 'fineTune', ariaLabel: T.sections.fineTune.sunLabel, unit: 'h', tone: 'metric-time',
       get: function () { return state.inputs.sunHours; },
       set: function (v) { state.inputs.sunHours = v; },
       step: 0.5, min: 0.1, max: 24, decimals: 2
@@ -1423,7 +1497,7 @@
     body.appendChild(labeledField('sunInput', T.sections.fineTune.sunLabel, sunStepper.node, T.sections.fineTune.sunHelp));
 
     var firstLossStepper = makeStepper({
-      group: 'fineTune', ariaLabel: T.sections.fineTune.firstLossLabel, unit: '%',
+      group: 'fineTune', ariaLabel: T.sections.fineTune.firstLossLabel, unit: '%', tone: 'metric-percent',
       get: function () { return state.inputs.firstYearLossPct; },
       set: function (v) { state.inputs.firstYearLossPct = v; },
       step: 0.5, min: 0, max: 99.9, decimals: 1
@@ -1432,7 +1506,7 @@
     body.appendChild(labeledField('firstLossInput', T.sections.fineTune.firstLossLabel, firstLossStepper.node, T.sections.fineTune.firstLossHelp));
 
     var afterLossStepper = makeStepper({
-      group: 'fineTune', ariaLabel: T.sections.fineTune.afterLossLabel, unit: '%',
+      group: 'fineTune', ariaLabel: T.sections.fineTune.afterLossLabel, unit: '%', tone: 'metric-percent',
       get: function () { return state.inputs.yearlyLossPct; },
       set: function (v) { state.inputs.yearlyLossPct = v; },
       step: 0.1, min: 0, max: 99.9, decimals: 2
@@ -1441,7 +1515,7 @@
     body.appendChild(labeledField('afterLossInput', T.sections.fineTune.afterLossLabel, afterLossStepper.node, T.sections.fineTune.afterLossHelp));
 
     var planYearStepper = makeStepper({
-      group: 'fineTune', ariaLabel: T.sections.fineTune.planYearLabel, unit: T.units.year,
+      group: 'fineTune', ariaLabel: T.sections.fineTune.planYearLabel, unit: T.units.year, tone: 'metric-time',
       get: function () { return state.inputs.planYear; },
       set: function (v) { state.inputs.planYear = Math.round(v); },
       step: 1, min: 1, max: 30, decimals: 0
@@ -1465,11 +1539,65 @@
     return Math.max(1, Math.min(30, p.year));
   }
 
+  // How many years the chart shows side by side right now (30 = all years).
+  function chartVisibleCount() { return ZOOM_WINDOWS[chartZoomIndex]; }
+
   function chartYearAt(plot, clientX) {
     var rect = plot.getBoundingClientRect();
     if (!(rect.width > 0)) return selectedYearValue();
     var frac = (clientX - rect.left) / rect.width;
-    return Math.max(1, Math.min(30, Math.floor(frac * 30) + 1));
+    var count = chartVisibleCount();
+    var year = chartWindowStart + Math.floor(frac * count);
+    return Math.max(chartWindowStart, Math.min(chartWindowStart + count - 1, year));
+  }
+
+  // Keep the chosen year inside the zoomed window, moving the window as
+  // little as possible.
+  function panChartTo(year) {
+    var count = chartVisibleCount();
+    if (count >= 30) return false;
+    var start = chartWindowStart;
+    if (year < start) start = year;
+    else if (year > start + count - 1) start = year - count + 1;
+    start = Math.max(1, Math.min(30 - count + 1, start));
+    if (start === chartWindowStart) return false;
+    chartWindowStart = start;
+    return true;
+  }
+
+  // Zoom in (+1), zoom out (-1) or show all 30 years (0), keeping the
+  // chosen year in the middle of the window where it fits.
+  function setChartZoom(index) {
+    index = Math.max(0, Math.min(ZOOM_WINDOWS.length - 1, index));
+    if (index === chartZoomIndex) return;
+    chartZoomIndex = index;
+    var count = ZOOM_WINDOWS[index];
+    if (count >= 30) {
+      chartWindowStart = 1;
+    } else {
+      var start = selectedYearValue() - Math.floor((count - 1) / 2);
+      chartWindowStart = Math.max(1, Math.min(30 - count + 1, start));
+    }
+    refreshChartWindow();
+  }
+
+  // Year labels under the chart: 1, 10, 20, 30 at full view, four evenly
+  // spaced years in a zoomed view (three when only three years show).
+  function chartTicks(start, end) {
+    var count = end - start + 1;
+    if (start === 1 && end === 30) return [1, 10, 20, 30];
+    if (count <= 3) return [start, start + 1, end];
+    var ticks = [
+      start,
+      Math.round(start + (count - 1) / 3),
+      Math.round(start + 2 * (count - 1) / 3),
+      end
+    ];
+    var unique = [];
+    ticks.forEach(function (tick) {
+      if (unique.indexOf(tick) < 0) unique.push(tick);
+    });
+    return unique;
   }
 
   function selectYear(year) {
@@ -1516,7 +1644,7 @@
       els.thirtyChartBars.push({ col: col, bar: bar });
     }
     plot.appendChild(h('span', { className: 'chart-zero-line', 'aria-hidden': 'true' }));
-    plot.appendChild(h('span', { className: 'chart-zero', 'aria-hidden': 'true', text: '\u20B90' }));
+    plot.appendChild(h('span', { className: 'chart-zero metric-money', 'aria-hidden': 'true', text: '\u20B90' }));
     els.thirtyChartPlot = plot;
 
     plot.addEventListener('pointerdown', function (ev) {
@@ -1546,17 +1674,42 @@
         h('i', { className: 'chart-swatch is-ahead', 'aria-hidden': 'true' }),
         sec.chartLegendAhead)
     );
+    // Year labels under the plot; refreshChartWindow fills them for the
+    // years that are showing.
+    els.thirtyChartX = h('div', { className: 'chart-x', id: 'thirtyChartX', 'aria-hidden': 'true' });
+
+    // Zoom controls: minus (closer), plus (closer still) and back to all 30 years.
+    var zoomOutBtn = h('button', {
+      type: 'button', className: 'zoom-btn', id: 'thirtyZoomOut',
+      'aria-label': sec.zoomOut, text: '\u2212'
+    });
+    var zoomInBtn = h('button', {
+      type: 'button', className: 'zoom-btn', id: 'thirtyZoomIn',
+      'aria-label': sec.zoomIn, text: '+'
+    });
+    var zoomAllBtn = h('button', {
+      type: 'button', className: 'zoom-all', id: 'thirtyZoomAll',
+      'aria-label': sec.zoomResetAria, text: sec.zoomReset
+    });
+    zoomOutBtn.addEventListener('click', function () { setChartZoom(chartZoomIndex - 1); });
+    zoomInBtn.addEventListener('click', function () { setChartZoom(chartZoomIndex + 1); });
+    zoomAllBtn.addEventListener('click', function () { setChartZoom(0); });
+    els.thirtyZoomOut = zoomOutBtn;
+    els.thirtyZoomIn = zoomInBtn;
+    els.thirtyZoomAll = zoomAllBtn;
+    els.thirtyZoomRange = h('span', { className: 'chart-zoom-range', id: 'thirtyZoomRange', 'aria-live': 'polite' });
+    var zoomBar = h('div', { className: 'chart-zoom', role: 'group', 'aria-label': sec.zoomLabel },
+      els.thirtyZoomRange,
+      h('div', { className: 'chart-zoom-btns' }, zoomOutBtn, zoomInBtn, zoomAllBtn)
+    );
+
     var chartBlock = h('div', { className: 'chart-block' },
       h('div', { className: 'chart-head' },
         h('span', { className: 'chart-title', text: sec.chartTitle }),
         legend),
       plot,
-      h('div', { className: 'chart-x', 'aria-hidden': 'true' },
-        h('span', { text: sec.yearTitle(1) }),
-        h('span', { text: sec.yearTitle(10) }),
-        h('span', { text: sec.yearTitle(20) }),
-        h('span', { text: sec.yearTitle(30) })
-      ),
+      els.thirtyChartX,
+      zoomBar,
       h('p', { className: 'chart-hint', text: sec.chartHint })
     );
 
@@ -1564,24 +1717,23 @@
     els.thirtyCard = {};
     var cardDl = h('dl', { className: 'kv year-kv' });
     [
-      ['rate', sec.cardRows.rate],
-      ['unitsYear', sec.cardRows.unitsYear],
-      ['unitsMonth', sec.cardRows.unitsMonth],
-      ['billWithout', sec.cardRows.billWithout],
-      ['billWith', sec.cardRows.billWith],
-      ['saved', sec.cardRows.saved],
-      ['totalSaved', sec.cardRows.totalSaved],
-      ['moneySoFar', sec.cardRows.moneySoFar]
+      ['rate', sec.cardRows.rate, 'metric-money'],
+      ['unitsYear', sec.cardRows.unitsYear, 'unit-made'],
+      ['unitsMonth', sec.cardRows.unitsMonth, 'unit-made'],
+      ['billWithout', sec.cardRows.billWithout, 'metric-money'],
+      ['billWith', sec.cardRows.billWith, 'metric-money'],
+      ['saved', sec.cardRows.saved, 'metric-money'],
+      ['totalSaved', sec.cardRows.totalSaved, 'metric-money'],
+      ['moneySoFar', sec.cardRows.moneySoFar, 'metric-money']
     ].forEach(function (def) {
       var val = h('span', { className: 'year-val' });
       var hint = h('small', { hidden: true });
-      var tone = (def[0] === 'unitsYear' || def[0] === 'unitsMonth') ? 'unit-made' : null;
-      var dd = h('dd', { className: tone }, val, hint);
+      var dd = h('dd', { className: def[2] }, val, hint);
       els.thirtyCard[def[0]] = { dd: dd, val: val, hint: hint };
       cardDl.appendChild(h('div', null, h('dt', { text: def[1] }), dd));
     });
 
-    els.thirtyYearTitle = h('strong', { className: 'year-title', id: 'thirtyYearTitle' });
+    els.thirtyYearTitle = h('strong', { className: 'year-title metric-time', id: 'thirtyYearTitle' });
     els.thirtyPrevYear = h('button', {
       type: 'button', className: 'year-step', id: 'thirtyPrevYear', 'aria-label': sec.prevYear
     }, h('span', { 'aria-hidden': 'true', text: '\u2039' }));
@@ -1613,8 +1765,8 @@
         'aria-pressed': 'false', text: sec.milestoneYear(year)
       });
       btn.addEventListener('click', function () { selectYear(year); });
-      var savedTd = h('td');
-      var totalTd = h('td');
+      var savedTd = h('td', { className: 'metric-money' });
+      var totalTd = h('td', { className: 'metric-money' });
       var tr = h('tr', { 'data-year': String(year) },
         h('td', null, btn), savedTd, totalTd);
       msBody.appendChild(tr);
@@ -1624,8 +1776,8 @@
       h('thead', null,
         h('tr', null,
           h('th', { scope: 'col', text: sec.milestoneCols.year }),
-          h('th', { scope: 'col', text: sec.milestoneCols.saved }),
-          h('th', { scope: 'col', text: sec.milestoneCols.total })
+          h('th', { scope: 'col', className: 'metric-money', text: sec.milestoneCols.saved }),
+          h('th', { scope: 'col', className: 'metric-money', text: sec.milestoneCols.total })
         )
       ),
       msBody
@@ -1641,7 +1793,7 @@
         type: 'range', className: 'slider-range', id: id,
         min: '0', max: String(baseMax), step: String(step), value: String(get())
       });
-      var valueOut = h('output', { className: 'slider-value', for: id, id: id + 'Value' });
+      var valueOut = h('output', { className: 'slider-value metric-percent', for: id, id: id + 'Value' });
       var helpNode = h('p', { className: 'field-help', id: id + 'Help' });
       var maxLabel = h('span', { id: id + 'Max' });
       range.setAttribute('aria-describedby', id + 'Help');
@@ -1692,7 +1844,8 @@
       var cells = {};
       var row = h('tr', { 'data-year': String(i) }, h('td', null, tbtn));
       ['rate', 'unitsYear', 'unitsMonth', 'billWithout', 'billWith', 'saved', 'total'].forEach(function (key) {
-        var td = h('td', { className: (key === 'unitsYear' || key === 'unitsMonth') ? 'unit-made' : null });
+        var tone = (key === 'unitsYear' || key === 'unitsMonth') ? 'unit-made' : 'metric-money';
+        var td = h('td', { className: tone });
         cells[key] = td;
         row.appendChild(td);
       });
@@ -1703,13 +1856,13 @@
       h('thead', null,
         h('tr', null,
           h('th', { scope: 'col', text: cols.year }),
-          h('th', { scope: 'col', text: cols.rate }),
+          h('th', { scope: 'col', className: 'metric-money', text: cols.rate }),
           h('th', { scope: 'col', className: 'unit-made', text: cols.unitsYear }),
           h('th', { scope: 'col', className: 'unit-made', text: cols.unitsMonth }),
-          h('th', { scope: 'col', text: cols.billWithout }),
-          h('th', { scope: 'col', text: cols.billWith }),
-          h('th', { scope: 'col', text: cols.saved }),
-          h('th', { scope: 'col', text: cols.total })
+          h('th', { scope: 'col', className: 'metric-money', text: cols.billWithout }),
+          h('th', { scope: 'col', className: 'metric-money', text: cols.billWith }),
+          h('th', { scope: 'col', className: 'metric-money', text: cols.saved }),
+          h('th', { scope: 'col', className: 'metric-money', text: cols.total })
         )
       ),
       allBody
@@ -1751,11 +1904,77 @@
     els.thirtyCard.moneySoFar.dd.classList.toggle('is-warn', net <= -0.5);
   }
 
+  // Redraw the chart for the visible years: which columns show, their bar
+  // heights, the year labels, the zero line, the spoken summary and the zoom
+  // buttons. The picked year itself is handled by refreshThirtySelection.
+  function refreshChartWindow() {
+    if (!els.thirtyChartPlot) return;
+    var r = result;
+    var sec = T.sections.thirty;
+    var years = r.years;
+    var count = chartVisibleCount();
+    var start = chartWindowStart;
+    var end = start + count - 1;
+    var i;
+
+    for (i = 0; i < els.thirtyChartBars.length; i++) {
+      var yearNo = i + 1;
+      els.thirtyChartBars[i].col.hidden = !(yearNo >= start && yearNo <= end);
+    }
+    els.thirtyChartPlot.classList.toggle('is-zoomed', count < 30);
+
+    /* Scale bars to the visible years only, so a zoomed view uses the full
+       height. Zero stays inside the chart; money below zero is amber and
+       money above zero is green. */
+    var lo = 0;
+    var hi = 0;
+    for (i = start - 1; i < end; i++) {
+      var net = years[i].cumulativeNet;
+      if (net < lo) lo = net;
+      if (net > hi) hi = net;
+    }
+    var span = hi - lo;
+    if (!(span > 0)) span = 1;
+    var zeroPct = (0 - lo) / span * 100;
+    els.thirtyChartPlot.style.setProperty('--zero-bottom', zeroPct + '%');
+    els.thirtyChartPlot.setAttribute('aria-label', sec.chartAria(r, F, start, end));
+
+    for (i = 0; i < years.length; i++) {
+      var value = years[i].cumulativeNet;
+      var hPct = Math.abs(value) / span * 100;
+      var entry = els.thirtyChartBars[i];
+      entry.bar.style.height = hPct + '%';
+      if (value >= 0) {
+        entry.bar.style.bottom = zeroPct + '%';
+        entry.bar.className = 'chart-bar' + (Math.abs(value) < 0.5 ? ' is-flat' : ' is-ahead');
+      } else {
+        entry.bar.style.bottom = (zeroPct - hPct) + '%';
+        entry.bar.className = 'chart-bar is-behind';
+      }
+    }
+
+    if (els.thirtyChartX) {
+      clear(els.thirtyChartX);
+      chartTicks(start, end).forEach(function (tick) {
+        els.thirtyChartX.appendChild(h('span', { className: 'metric-time', text: sec.yearTitle(tick) }));
+      });
+    }
+
+    var full = count >= 30;
+    setText(els.thirtyZoomRange, full ? sec.zoomAll : sec.zoomRange(start, end));
+    if (els.thirtyZoomOut) els.thirtyZoomOut.disabled = chartZoomIndex <= 0;
+    if (els.thirtyZoomIn) els.thirtyZoomIn.disabled = chartZoomIndex >= ZOOM_WINDOWS.length - 1;
+    if (els.thirtyZoomAll) els.thirtyZoomAll.disabled = full;
+  }
+
   // Only the picked year changes here, so dragging across the chart stays light.
   function refreshThirtySelection() {
     if (!els.thirtyChartBars || !els.thirtyYearTitle) return;
     var year = selectedYearValue();
     var i;
+    // A year picked from the key years or the table may sit outside a zoomed
+    // window, so slide the window just enough to show it.
+    if (panChartTo(year)) refreshChartWindow();
     for (i = 0; i < els.thirtyChartBars.length; i++) {
       els.thirtyChartBars[i].col.classList.toggle('is-selected', i === year - 1);
     }
@@ -1794,45 +2013,19 @@
     var sec = T.sections.thirty;
     var i;
 
-    var back = sec.backLine(r, F);
-    var ahead = sec.aheadLine(r, F);
-    setText(els.thirtyBack, ahead ? back + ' ' : back);
-    setText(els.thirtyAhead, ahead);
+    var aheadText = sec.aheadLine(r, F);
+    renderToneParts(els.thirtyBack, sec.backParts(r, F));
+    renderToneParts(els.thirtyAhead, sec.aheadParts(r, F));
+    // The gap before the second sentence lives inside the ahead span, so it
+    // reads "year 4. After 30 years..." with the gap and disappears cleanly
+    // when there is no second sentence (no panels yet).
+    if (aheadText) els.thirtyAhead.insertBefore(document.createTextNode(' '), els.thirtyAhead.firstChild);
     els.thirtyAhead.className = 'thirty-ahead ' + (r.totals.aheadAfter30 >= 0 ? 'ahead' : 'behind');
-    setHidden(els.thirtyAhead, !ahead);
-    var note = sec.paybackNote(r, F);
-    setText(els.thirtyPaybackNote, note);
-    setHidden(els.thirtyPaybackNote, !note);
+    setHidden(els.thirtyAhead, !aheadText);
+    renderToneParts(els.thirtyPaybackNote, sec.paybackNoteParts(r, F));
+    setHidden(els.thirtyPaybackNote, !els.thirtyPaybackNote.textContent);
 
-    /* Chart scale: zero stays inside the chart, money below zero is amber,
-       money above zero is green. */
     var years = r.years;
-    var lo = 0;
-    var hi = 0;
-    for (i = 0; i < years.length; i++) {
-      var v = years[i].cumulativeNet;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-    }
-    var span = hi - lo;
-    if (!(span > 0)) span = 1;
-    var zeroPct = (0 - lo) / span * 100;
-    els.thirtyChartPlot.style.setProperty('--zero-bottom', zeroPct + '%');
-    els.thirtyChartPlot.setAttribute('aria-label', sec.chartAria(r, F));
-
-    for (i = 0; i < years.length; i++) {
-      var value = years[i].cumulativeNet;
-      var hPct = Math.abs(value) / span * 100;
-      var entry = els.thirtyChartBars[i];
-      entry.bar.style.height = hPct + '%';
-      if (value >= 0) {
-        entry.bar.style.bottom = zeroPct + '%';
-        entry.bar.className = 'chart-bar' + (Math.abs(value) < 0.5 ? ' is-flat' : ' is-ahead');
-      } else {
-        entry.bar.style.bottom = (zeroPct - hPct) + '%';
-        entry.bar.className = 'chart-bar is-behind';
-      }
-    }
 
     /* Notes that only show when they apply */
     clear(els.thirtyNotes);
@@ -1844,7 +2037,9 @@
       els.thirtyNotes.appendChild(h('p', { className: 'thirty-note', text: sec.negativeNote }));
     }
     if (r.inputs.careCostEnabled && r.inputs.careCostPerYear > 0) {
-      els.thirtyNotes.appendChild(h('p', { className: 'thirty-note', text: sec.careOnNote(r.inputs.careCostPerYear, F) }));
+      var careNote = h('p', { className: 'thirty-note' });
+      renderToneParts(careNote, sec.careOnNoteParts(r.inputs.careCostPerYear, F));
+      els.thirtyNotes.appendChild(careNote);
     }
     if (r.inputs.connection === 'offgrid') {
       els.thirtyNotes.appendChild(h('p', { className: 'thirty-note', text: sec.offgridNote }));
@@ -1877,6 +2072,7 @@
     syncThirtySlider(els.ageingSlider, r.inputs.yearlyLossPct, 3,
       sec.ageingHelp(r.inputs.firstYearLossPct, F));
 
+    refreshChartWindow();
     refreshThirtySelection();
   }
 
@@ -1890,28 +2086,32 @@
     var y1 = r.years[0];
     var rows = T.details.systemRows;
     return [
-      { label: rows.sizeNeeded, value: F.trim(s.neededKw, 2) + ' kW' },
+      { label: rows.sizeNeeded, value: F.trim(s.neededKw, 2) + ' kW', tone: 'metric-power' },
       {
         label: rows.panels,
-        value: s.isPanelCountAuto ? rows.panelsAuto(s.panels) : rows.panelsManual(s.panels, s.panelsNeeded)
+        value: s.isPanelCountAuto ? rows.panelsAuto(s.panels) : rows.panelsManual(s.panels, s.panelsNeeded),
+        tone: 'metric-count'
       },
-      { label: rows.systemSize, value: F.kw(s.systemKw) },
-      { label: rows.roofArea, value: F.trim(s.roofAreaM2, 1) + ' m\u00B2' },
+      { label: rows.systemSize, value: F.kw(s.systemKw), tone: 'metric-power' },
+      { label: rows.roofArea, value: F.trim(s.roofAreaM2, 1) + ' m\u00B2', tone: 'metric-area' },
       {
         label: rows.roofFree,
-        value: r.inputs.roofAreaM2 === null ? T.details.common.notEntered : F.trim(r.inputs.roofAreaM2, 1) + ' m\u00B2'
+        value: r.inputs.roofAreaM2 === null ? T.details.common.notEntered : F.trim(r.inputs.roofAreaM2, 1) + ' m\u00B2',
+        tone: r.inputs.roofAreaM2 === null ? null : 'metric-area'
       },
       { label: rows.unitsDay, value: T.details.common.unitsValue(y1.unitsMade / 360, F), className: 'unit-made' },
       { label: rows.unitsMonth, value: T.details.common.unitsValue(y1.unitsPerMonth, F), className: 'unit-made' },
-      { label: rows.cover, value: T.details.common.percentValue(s.shareOfUseCovered) },
+      { label: rows.cover, value: T.details.common.percentValue(s.shareOfUseCovered), tone: 'metric-percent' },
       {
         label: rows.inverter,
         value: F.kw(r.inverter.suggestedKw),
+        tone: 'metric-power',
         hint: r.inverter.threePhaseNote ? T.details.common.threePhaseShort : ''
       },
       {
         label: rows.approvedLoad,
-        value: r.inputs.approvedLoadKw === null ? T.details.common.notEntered : F.kw(r.inputs.approvedLoadKw)
+        value: r.inputs.approvedLoadKw === null ? T.details.common.notEntered : F.kw(r.inputs.approvedLoadKw),
+        tone: r.inputs.approvedLoadKw === null ? null : 'metric-power'
       }
     ];
   }
@@ -1920,14 +2120,15 @@
     var m = result.monthly;
     var rows = T.details.monthlyRows;
     return [
-      { label: rows.without, value: F.money(m.billWithoutSolar), hint: T.details.common.perMonth },
+      { label: rows.without, value: F.money(m.billWithoutSolar), hint: T.details.common.perMonth, tone: 'metric-money' },
       {
         label: rows.with,
         value: F.money(m.billWithSolar, m.billWithSolar < 0 ? 2 : 0),
         hint: T.details.common.perMonth,
+        tone: 'metric-money',
         className: m.billWithSolar < 0 ? 'is-credit' : ''
       },
-      { label: rows.saving, value: F.money(m.saving), hint: T.details.common.perMonth },
+      { label: rows.saving, value: F.money(m.saving), hint: T.details.common.perMonth, tone: 'metric-money' },
       { label: rows.unitsBought, value: T.details.common.unitsValue(m.unitsBought, F), className: 'unit-used' },
       { label: rows.unitsSent, value: T.details.common.unitsValue(m.unitsExported, F), className: 'unit-made' }
     ];
@@ -1941,6 +2142,7 @@
       {
         label: rows.total,
         value: F.money(c.systemPrice),
+        tone: 'metric-money',
         tag: c.isEstimate && r.size.panels > 0 ? T.app.estimateTag : '',
         tagClass: 'tag-estimate'
       }
@@ -1948,24 +2150,27 @@
     if (r.battery) {
       list.push(c.batteryPriceMissing
         ? { label: rows.battery, value: rows.batteryMissing, className: 'is-warn' }
-        : { label: rows.battery, value: F.money(c.batteryPrice) });
+        : { label: rows.battery, value: F.money(c.batteryPrice), tone: 'metric-money' });
     }
     list.push({
       label: rows.subsidy,
       value: F.money(c.subsidy),
+      tone: 'metric-money',
       tag: c.isSubsidyOverride ? rows.subsidyOverrideTag : '',
       tagClass: 'tag-check'
     });
-    list.push({ label: rows.netCost, value: F.money(c.netCost) });
-    list.push({ label: rows.saved30, value: F.money(r.totals.totalSaved30) });
+    list.push({ label: rows.netCost, value: F.money(c.netCost), tone: 'metric-money' });
+    list.push({ label: rows.saved30, value: F.money(r.totals.totalSaved30), tone: 'metric-money' });
     list.push({
       label: rows.ahead30, value: F.money(r.totals.aheadAfter30),
+      tone: 'metric-money',
       className: r.totals.aheadAfter30 >= 0 ? 'is-credit' : 'is-warn'
     });
-    list.push({ label: rows.payback, value: paybackShort(r.payback) });
+    list.push({ label: rows.payback, value: paybackShort(r.payback), tone: 'metric-time' });
     list.push({
       label: rows.irr,
-      value: r.irr === null ? rows.irrNone : T.details.common.returnValue(r.irr, F)
+      value: r.irr === null ? rows.irrNone : T.details.common.returnValue(r.irr, F),
+      tone: r.irr === null ? null : 'metric-percent'
     });
     return list;
   }
@@ -1976,12 +2181,12 @@
     var rows = T.details.batteryRows;
     return [
       { label: rows.type, value: b.type === 'leadAcid' ? T.sections.connection.typeLead : T.sections.connection.typeLithium },
-      { label: rows.backup, value: T.details.common.backupValue(b.backupWatts, b.hours, F) },
-      { label: rows.capacity, value: S.formatKwh(b.capacityKwh) },
-      { label: rows.ah, value: T.details.common.ahValue(b.ah48v) },
+      { label: rows.backup, value: T.details.common.backupValue(b.backupWatts, b.hours, F), parts: T.details.common.backupParts(b.backupWatts, b.hours, F) },
+      { label: rows.capacity, value: S.formatKwh(b.capacityKwh), tone: 'metric-power' },
+      { label: rows.ah, value: T.details.common.ahValue(b.ah48v), tone: 'metric-power' },
       b.priceMissing
         ? { label: rows.price, value: rows.missing, className: 'is-warn' }
-        : { label: rows.price, value: F.money(b.price) }
+        : { label: rows.price, value: F.money(b.price), tone: 'metric-money' }
     ];
   }
 
@@ -1994,7 +2199,13 @@
   function renderKV(dl, pairs) {
     clear(dl);
     pairs.forEach(function (pair) {
-      var dd = h('dd', { className: pair.className || null }, document.createTextNode(pair.value));
+      var dd = h('dd', { className: pair.className || null });
+      // A status colour (credit green, warning amber) wins over the metric
+      // colour when both apply, so "ahead" and "credit" amounts stay clear.
+      var hasStatus = !!pair.className && /is-(credit|warn)/.test(pair.className);
+      if (pair.parts) renderToneParts(dd, pair.parts);
+      else if (pair.tone && !hasStatus) dd.appendChild(h('span', { className: pair.tone, text: pair.value }));
+      else dd.appendChild(document.createTextNode(pair.value));
       if (pair.tag) dd.appendChild(h('span', { className: 'tag ' + pair.tagClass, text: pair.tag }));
       if (pair.hint) dd.appendChild(h('small', { text: pair.hint }));
       dl.appendChild(h('div', null, h('dt', { text: pair.label }), dd));
@@ -2102,16 +2313,19 @@
     var thead = h('thead', null, headRow);
     var tbody = h('tbody');
     var rowDefs = [
-      ['size', function (r) { return F.kw(r.size.systemKw); }],
-      ['pay', function (r) { return F.money(r.cost.netCost); }],
-      ['saving', function (r) { return F.money(r.years[0].saving); }],
-      ['payback', function (r) { return paybackShort(r.payback); }],
-      ['subsidy', function (r) { return F.money(r.cost.subsidy); }]
+      ['size', function (r) { return F.kw(r.size.systemKw); }, 'metric-power'],
+      ['pay', function (r) { return F.money(r.cost.netCost); }, 'metric-money'],
+      ['saving', function (r) { return F.money(r.years[0].saving); }, 'metric-money'],
+      ['payback', function (r) { return paybackShort(r.payback); }, 'metric-time'],
+      ['subsidy', function (r) { return F.money(r.cost.subsidy); }, 'metric-money']
     ];
     rowDefs.forEach(function (def) {
       var tr = h('tr', null, h('th', { scope: 'row', text: T.details.compareRows[def[0]] }));
       list.forEach(function (scenario, index) {
-        tr.appendChild(h('td', { className: index === 0 ? 'is-current' : null, text: def[1](scenario.res) }));
+        tr.appendChild(h('td', {
+          className: (index === 0 ? 'is-current ' : '') + def[2],
+          text: def[1](scenario.res)
+        }));
       });
       tbody.appendChild(tr);
     });
