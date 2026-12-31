@@ -1,11 +1,17 @@
 /*
- * Home Solar Planner — all calculations.
+ * Home Solar Planner — all calculations (redesign, draft 2).
  *
  * This file has no HTML, CSS or screen code. It runs in the browser and in
  * Node so every formula can be tested on its own.
  *
  * Percentage inputs use the suffix Pct (77 means 77%). Internal fractions
  * such as ageingFactor are decimals (0.98 means 98%).
+ *
+ * Grid-connected homes only. No battery sums here; batteries are explained
+ * in Learn (Stage E), never calculated.
+ *
+ * Subsidy rule: no automatic slabs. subsidyAmount is null when nothing is
+ * typed (counts as 0) or a number the person typed. Pay is never below 0.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -64,29 +70,12 @@
     return Math.round((value + Number.EPSILON) * factor) / factor;
   }
 
-  function normalizeConnection(value) {
-    var key = String(value === undefined || value === null ? '' : value)
-      .toLowerCase()
-      .replace(/[^a-z]/g, '');
-    if (key === 'hybrid') return 'hybrid';
-    if (key === 'offgrid') return 'offgrid';
-    return 'grid';
-  }
-
-  function normalizeBatteryType(value) {
-    var key = String(value === undefined || value === null ? '' : value)
-      .toLowerCase()
-      .replace(/[^a-z]/g, '');
-    return key === 'leadacid' ? 'leadAcid' : 'lithium';
-  }
-
   /* ------------------------------------------------------------------ */
   /* Inputs                                                              */
   /* ------------------------------------------------------------------ */
 
   function resolveInputs(overrides) {
     var o = overrides && typeof overrides === 'object' ? overrides : {};
-    var rawBattery = o.battery && typeof o.battery === 'object' ? o.battery : {};
 
     function pick(key) {
       return o[key] === undefined ? D[key] : o[key];
@@ -99,21 +88,26 @@
       if (manualNumber !== null) panelsManual = Math.max(0, Math.floor(manualNumber));
     }
 
-    var batteryBackupWatts = rawBattery.backupWatts === undefined
-      ? D.battery.backupWatts : rawBattery.backupWatts;
-    var batteryHours = rawBattery.hours === undefined
-      ? D.battery.hours : rawBattery.hours;
-    var batteryType = rawBattery.type === undefined
-      ? D.battery.type : rawBattery.type;
-    var batteryPrice = rawBattery.price === undefined
-      ? D.battery.price : rawBattery.price;
+    // Inverter size: null / blank / zero / negative / junk = use the
+    // suggested size. Old saved plans used the name inverterKw for the same
+    // typed value, so that name is accepted too.
+    var inverterRaw = o.inverterKwManual !== undefined ? o.inverterKwManual : o.inverterKw;
+    var inverterKwManual = optionalNonNegative(inverterRaw);
+    if (inverterKwManual !== null && inverterKwManual <= 0) inverterKwManual = null;
+
     var planYearRaw = toNumber(pick('planYear'));
-    // A negative typed subsidy is treated as "not typed", so the automatic
-    // slabs apply instead of silently turning the subsidy into zero.
-    var subsidyOverrideRaw = pick('subsidyOverride');
-    var subsidyOverride = (subsidyOverrideRaw === null || subsidyOverrideRaw === undefined || subsidyOverrideRaw === '')
-      ? null : toNumber(subsidyOverrideRaw);
-    if (subsidyOverride !== null && subsidyOverride < 0) subsidyOverride = null;
+
+    // Subsidy: null / blank / negative / junk = "not typed" (no subsidy).
+    // A typed 0 is a real zero and counts as typed. Very large values are
+    // allowed (the screen warns when subsidy is more than the cost; pay is
+    // never below 0).
+    var subsidyRaw = o.subsidyAmount !== undefined ? o.subsidyAmount : o.subsidyOverride;
+    var subsidyAmount = (subsidyRaw === null || subsidyRaw === undefined || subsidyRaw === '')
+      ? null : toNumber(subsidyRaw);
+    if (subsidyAmount !== null && subsidyAmount < 0) subsidyAmount = null;
+
+    var notesRaw = pick('quoteNotes');
+    var quoteNotes = typeof notesRaw === 'string' ? notesRaw.slice(0, 600) : '';
 
     return {
       monthlyUnits: nonNegativeOr(pick('monthlyUnits'), D.monthlyUnits),
@@ -135,26 +129,12 @@
       careCostPerYear: nonNegativeOr(pick('careCostPerYear'), D.careCostPerYear),
       careCostEnabled: toBool(pick('careCostEnabled')),
       panelsManual: panelsManual,
+      inverterKwManual: inverterKwManual,
       roofAreaM2: optionalNonNegative(pick('roofAreaM2')),
       approvedLoadKw: optionalNonNegative(pick('approvedLoadKw')),
-      state: typeof pick('state') === 'string' ? pick('state') : D.state,
-      specialCategory: toBool(pick('specialCategory')),
-      // null = use the subsidy slabs in config. A number = the person's own
-      // total subsidy (for example central subsidy plus a state top-up).
-      subsidyOverride: subsidyOverride,
-      connection: normalizeConnection(pick('connection')),
       totalPrice: optionalNonNegative(pick('totalPrice')),
-      battery: {
-        backupWatts: nonNegativeOr(batteryBackupWatts, D.battery.backupWatts),
-        hours: nonNegativeOr(batteryHours, D.battery.hours),
-        type: normalizeBatteryType(batteryType),
-        price: optionalNonNegative(batteryPrice)
-      },
-      // Optional quote details. They do not change the calculations.
-      panelMake: typeof pick('panelMake') === 'string' ? pick('panelMake') : D.panelMake,
-      inverterMake: typeof pick('inverterMake') === 'string' ? pick('inverterMake') : D.inverterMake,
-      inverterKw: optionalNonNegative(pick('inverterKw')),
-      warrantyYears: optionalNonNegative(pick('warrantyYears'))
+      subsidyAmount: subsidyAmount,
+      quoteNotes: quoteNotes
     };
   }
 
@@ -207,7 +187,7 @@
   }
 
   /* ------------------------------------------------------------------ */
- /* Ageing, sizing, roof, subsidy, battery, inverter                     */
+  /* Ageing, sizing, roof, inverter                                      */
   /* ------------------------------------------------------------------ */
 
   // Output factor for a year: (1 - first loss) x (1 - yearly loss)^(n - 1)
@@ -230,62 +210,11 @@
     return Math.floor(roof / areaPerPanel + 1e-9);
   }
 
-  // Subsidy table lookup. Only grid-connected homes without a battery qualify
-  // in these calculations. Hybrid and off-grid return 0.
-  function computeSubsidy(systemKw, options) {
-    var opts = typeof options === 'string' ? { connection: options } : (options || {});
-    var connection = normalizeConnection(
-      opts.connection === undefined ? CONFIG.subsidy.eligibleConnection : opts.connection
-    );
-    if (connection !== CONFIG.subsidy.eligibleConnection) return 0;
-
-    var kw = toNumber(systemKw);
-    if (kw === null || kw <= 0) return 0;
-
-    var table = toBool(opts.specialCategory)
-      ? CONFIG.subsidy.special
-      : CONFIG.subsidy.general;
-    var amount = 0;
-    var previousTop = 0;
-
-    for (var i = 0; i < table.slabs.length; i++) {
-      var slab = table.slabs[i];
-      var top = Math.min(kw, slab.upToKw);
-      if (top > previousTop) {
-        amount += (top - previousTop) * slab.ratePerKw;
-      }
-      previousTop = Math.max(previousTop, slab.upToKw);
-      if (kw <= slab.upToKw) break;
-    }
-
-    return Math.min(amount, table.maxAmount);
-  }
-
-  // Battery capacity from the hours of backup wanted.
-  function batteryFor(battery) {
-    var b = battery && typeof battery === 'object' ? battery : {};
-    var type = normalizeBatteryType(b.type === undefined ? D.battery.type : b.type);
-    var watts = nonNegativeOr(b.backupWatts, 0);
-    var hours = nonNegativeOr(b.hours, 0);
-    var usableShare = CONFIG.battery.usableShare[type];
-    var capacityKwh = (watts * hours) /
-      (usableShare * CONFIG.battery.depthOfDischarge) / 1000;
-    var ah48v = (capacityKwh * 1000) / CONFIG.battery.nominalVolts;
-
-    return {
-      type: type,
-      backupWatts: watts,
-      hours: hours,
-      usableShare: usableShare,
-      capacityKwh: capacityKwh,
-      ah48v: ah48v
-    };
-  }
-
   // First step in 1, 2, 3, 4, 5, 6, 8, 10 that is at least 0.85 x system kW.
-  // Above 10 kW, round up to the next whole kW.
+  // Above 10 kW, round up to the next whole kW. No panels = 0 kW.
   function inverterSizeFor(systemKw) {
     var kw = nonNegativeOr(systemKw, 0);
+    if (kw <= 0) return 0;
     var required = CONFIG.inverter.oversizeFactor * kw;
     var steps = CONFIG.inverter.stepsKw;
 
@@ -295,9 +224,9 @@
     return Math.ceil(required - 1e-9);
   }
 
-  // Grid bill with solar: units bought x rate - units exported x export credit.
-  // It can be negative: a negative bill is the credit received for leftover
-  // surplus at the annual true-up.
+  // Bill with solar for one period:
+  //   units bought x normal rate  -  units sent to the grid x grid rate.
+  // It can be negative: a negative bill is money coming back for the surplus.
   function gridBillWithSolar(unitsBought, unitsExported, ratePerUnit, exportCreditPerUnit) {
     var bought = nonNegativeOr(unitsBought, 0);
     var exported = nonNegativeOr(unitsExported, 0);
@@ -310,11 +239,10 @@
   /* Payback and IRR                                                     */
   /* ------------------------------------------------------------------ */
 
-  // Month-by-month is not modelled. This is the point where total savings
-  // (sum of yearly savings) reach net cost, rounded to one decimal.
-  // `year` is the calendar year in which that happens: the first year whose
-  // end-of-year total is at or above zero. 0 means paid back right away,
-  // null means not paid back within 30 years (or no panels).
+  // The point where total savings (sum of yearly savings) reach net cost,
+  // rounded to one decimal. `year` is the year in which that happens: the
+  // first year whose end-of-year total is at or above zero. 0 means paid
+  // back right away, null means not paid back within 30 years (or no panels).
   function computePayback(years, netCost) {
     if (!years.length || netCost === null || netCost === undefined) {
       return { years: null, exactYears: null, year: null, within30: false };
@@ -357,7 +285,7 @@
   }
 
   // IRR of [-netCost, savingYear1, ..., savingYear30], returned as a decimal
-  // (0.241 means 24.1%). Returns null when there is no meaningful rate:
+  // (0.297 means 29.7%). Returns null when there is no meaningful rate:
   // no cost to recover, or no positive savings to discount.
   function computeIrr(netCost, savings) {
     if (!(netCost > 0)) return null;
@@ -410,8 +338,6 @@
     var input = resolveInputs(overrides);
     var eff = input.efficiencyPct / 100;
     var rise = input.priceRisePct / 100;
-    var usesBattery = input.connection === 'hybrid' || input.connection === 'offgrid';
-    var isOffGrid = input.connection === 'offgrid';
 
     /* Size ----------------------------------------------------------- */
 
@@ -437,47 +363,20 @@
     /* Inverter ------------------------------------------------------- */
 
     var suggestedInverterKw = inverterSizeFor(systemKw);
-    var threePhaseNote = suggestedInverterKw > CONFIG.inverter.threePhaseAboveKw;
+    var isInverterAuto = input.inverterKwManual === null;
+    var inverterKw = isInverterAuto ? suggestedInverterKw : input.inverterKwManual;
+    var threePhaseNote = inverterKw > CONFIG.inverter.threePhaseAboveKw;
 
-    /* Subsidy, price and cost --------------------------------------- */
-
-    // The slab table gives the automatic central subsidy. If the person typed
-    // their own total (for example central subsidy plus a state top-up), that
-    // amount replaces it. The automatic figure is still returned for reference.
-    var automaticSubsidy = computeSubsidy(systemKw, {
-      connection: input.connection,
-      specialCategory: input.specialCategory
-    });
-    var isSubsidyOverride = input.subsidyOverride !== null;
-    var subsidy = isSubsidyOverride ? input.subsidyOverride : automaticSubsidy;
+    /* Cost and subsidy ----------------------------------------------- */
 
     var isEstimate = input.totalPrice === null;
     var systemPrice = isEstimate
       ? systemKw * 1000 * CONFIG.estimate.pricePerWatt
       : input.totalPrice;
 
-    var battery = null;
-    var batteryPrice = 0;
-    var batteryPriceMissing = false;
-
-    if (usesBattery) {
-      batteryPriceMissing = input.battery.price === null;
-      batteryPrice = batteryPriceMissing ? 0 : input.battery.price;
-      var batteryMath = batteryFor(input.battery);
-      battery = {
-        type: batteryMath.type,
-        backupWatts: batteryMath.backupWatts,
-        hours: batteryMath.hours,
-        usableShare: batteryMath.usableShare,
-        capacityKwh: batteryMath.capacityKwh,
-        ah48v: batteryMath.ah48v,
-        price: input.battery.price,
-        priceMissing: batteryPriceMissing
-      };
-    }
-
-    var totalBeforeSubsidy = systemPrice + batteryPrice;
-    var netCost = Math.max(0, totalBeforeSubsidy - subsidy);
+    var isSubsidyTyped = input.subsidyAmount !== null;
+    var subsidy = isSubsidyTyped ? input.subsidyAmount : 0;
+    var netCost = Math.max(0, systemPrice - subsidy);
 
     /* The 30 years --------------------------------------------------- */
 
@@ -492,32 +391,16 @@
       var unitsMade = systemKw * input.sunHours * T.daysPerYear * eff * factor;
       var unitsFromSolar = Math.min(unitsMade, annualUse);
       var billWithout = annualUse * rate;
-      var unitsBought = 0;
-      var unitsExported = 0;
-      var billWith = 0;
-      var exportCreditAmount = 0;
-      var savingBeforeCare = 0;
+      var unitsBought = Math.max(annualUse - unitsMade, 0);
+      var unitsExported = Math.max(unitsMade - annualUse, 0);
 
-      if (isOffGrid) {
-        // No grid connection: only the solar units the home actually uses count.
-        // Anything extra is not credited.
-        savingBeforeCare = unitsFromSolar * rate;
-        billWith = 0;
-      } else {
-        unitsBought = Math.max(annualUse - unitsMade, 0);
-        unitsExported = Math.max(unitsMade - annualUse, 0);
-
-        // Export credit is the annual true-up value of leftover surplus.
-        // The bill with solar is the grid bill minus that credit and may be
-        // negative; the negative bill is money coming back, so it is already
-        // part of the saving below.
-        exportCreditAmount = unitsExported * input.exportCredit;
-        billWith = gridBillWithSolar(
-          unitsBought, unitsExported, rate, input.exportCredit
-        );
-        savingBeforeCare = billWithout - billWith;
-      }
-
+      // The bill with solar can be negative: money back for the surplus at
+      // the yearly settlement. It is already part of the saving below.
+      var exportCreditAmount = unitsExported * input.exportCredit;
+      var billWith = gridBillWithSolar(
+        unitsBought, unitsExported, rate, input.exportCredit
+      );
+      var savingBeforeCare = billWithout - billWith;
       var saving = savingBeforeCare - careCost;
       cumulativeSaving += saving;
 
@@ -533,8 +416,8 @@
         unitsBought: unitsBought,
         unitsExported: unitsExported,
         billWithoutSolar: billWithout,
-        billWithSolar: billWith, // may be negative: a credit at annual true-up
-        exportCreditAmount: exportCreditAmount, // surplus units x export credit (already inside billWithSolar)
+        billWithSolar: billWith, // may be negative: money back for surplus
+        exportCreditAmount: exportCreditAmount,
         savingBeforeCare: savingBeforeCare,
         careCost: careCost,
         saving: saving,
@@ -549,17 +432,13 @@
 
     var firstYearUnitsMonthly = firstYear.unitsMade / T.monthsPerYear;
     var monthlyBillWithout = input.monthlyUnits * input.rate;
-    var monthlyBillWith;
-    if (isOffGrid) {
-      monthlyBillWith = 0;
-    } else {
-      monthlyBillWith = gridBillWithSolar(
-        Math.max(input.monthlyUnits - firstYearUnitsMonthly, 0),
-        Math.max(firstYearUnitsMonthly - input.monthlyUnits, 0),
-        input.rate,
-        input.exportCredit
-      );
-    }
+    var monthlyBillWith = gridBillWithSolar(
+      Math.max(input.monthlyUnits - firstYearUnitsMonthly, 0),
+      Math.max(firstYearUnitsMonthly - input.monthlyUnits, 0),
+      input.rate,
+      input.exportCredit
+    );
+
     /* Payback, IRR and totals ---------------------------------------- */
 
     var paybackBase = computePayback(years, netCost);
@@ -616,6 +495,14 @@
       });
     }
 
+    if (isSubsidyTyped && subsidy > systemPrice + 1e-9) {
+      warnings.push({
+        code: 'subsidyAboveCost',
+        subsidy: subsidy,
+        systemPrice: systemPrice
+      });
+    }
+
     return {
       inputs: input,
 
@@ -635,8 +522,13 @@
         shareOfUseCovered: shareOfUseCovered
       },
 
+      // kw is the size used in the plan: the person's typed size when given,
+      // otherwise the suggested size. Inverter size does not change bills or
+      // savings in this rough plan.
       inverter: {
         suggestedKw: suggestedInverterKw,
+        kw: inverterKw,
+        isManual: !isInverterAuto,
         threePhaseNote: threePhaseNote
       },
 
@@ -644,20 +536,15 @@
         systemPrice: systemPrice,
         isEstimate: isEstimate,
         subsidy: subsidy,
-        automaticSubsidy: automaticSubsidy,
-        isSubsidyOverride: isSubsidyOverride,
-        batteryPrice: batteryPrice,
-        batteryPriceMissing: batteryPriceMissing,
-        totalBeforeSubsidy: totalBeforeSubsidy,
+        isSubsidyTyped: isSubsidyTyped,
+        totalBeforeSubsidy: systemPrice,
         netCost: netCost
       },
 
-      battery: battery,
-
       // Year 1 monthly picture, for the bill-now / bill-with-solar line.
-      // billWithSolar can be negative. billSaving already includes that credit;
-      // exportCreditAmount is just its monthly share for explanations. saving
-      // is the average monthly share of the full year-1 saving, after care cost.
+      // billWithSolar can be negative. billSaving already includes that
+      // credit; saving is the average monthly share of the full year-1
+      // saving, after care cost.
       monthly: {
         unitsUsed: input.monthlyUnits,
         unitsMade: firstYearUnitsMonthly,
@@ -681,7 +568,7 @@
 
       payback: paybackBase,
 
-      // Decimal fraction (0.241 = 24.1%), or null when not meaningful.
+      // Decimal fraction (0.297 = 29.7%), or null when not meaningful.
       irr: irr,
 
       years: years,
@@ -689,18 +576,74 @@
     };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Compare (Stage D)                                                   */
+  /* ------------------------------------------------------------------ */
+
+  // One new system from Compare. Only its own four numbers are used; every
+  // other input (monthly use, rates, sun hours, ageing, price rise, care)
+  // comes from System A, which is My system. Missing fields fall back to the
+  // example quote for that slot.
+  function compareSlot(raw, fallback) {
+    var d = fallback && typeof fallback === 'object' ? fallback : {};
+    var item = raw && typeof raw === 'object' ? raw : {};
+    var watts = positiveOr(item.panelWatts, positiveOr(d.panelWatts, D.panelWatts));
+    var panels = nonNegativeOr(item.panels, nonNegativeOr(d.panels, 0));
+    var hasPrice = item.totalPrice !== undefined;
+    var hasSubsidy = item.subsidyAmount !== undefined;
+    return {
+      on: item.on !== false,
+      panelWatts: watts,
+      panels: Math.floor(panels),
+      totalPrice: optionalNonNegative(hasPrice ? item.totalPrice : d.totalPrice),
+      subsidyAmount: optionalNonNegative(hasSubsidy ? item.subsidyAmount : d.subsidyAmount)
+    };
+  }
+
+  // Returns A plus B, C and D in order. A is always on and is exactly
+  // calculate(mainInputs). A removed slot stays in the list with active:false
+  // and result:null so the screen can offer to add it back.
+  function calculateCompare(mainInputs, compare) {
+    var base = resolveInputs(mainInputs);
+    var out = [{ key: 'A', isMain: true, active: true, result: calculate(base) }];
+    var keys = CONFIG.compare.keys;
+    var rawCompare = compare && typeof compare === 'object' ? compare : {};
+
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      var rawSlot = rawCompare[key];
+      if (rawSlot && typeof rawSlot === 'object' && rawSlot.on === false) {
+        out.push({ key: key, isMain: false, active: false, result: null });
+        continue;
+      }
+      var slot = compareSlot(rawSlot, CONFIG.compare.defaults[key]);
+      var overrides = {};
+      for (var name in base) {
+        if (Object.prototype.hasOwnProperty.call(base, name)) overrides[name] = base[name];
+      }
+      overrides.panelWatts = slot.panelWatts;
+      overrides.panelsManual = slot.panels;
+      overrides.totalPrice = slot.totalPrice;
+      overrides.subsidyAmount = slot.subsidyAmount;
+      overrides.inverterKwManual = null; // an inverter size is not part of a new system
+      out.push({ key: key, isMain: false, active: true, result: calculate(overrides) });
+    }
+    return out;
+  }
+
   return Object.freeze({
     calculate: calculate,
+    calculateCompare: calculateCompare,
     resolveInputs: resolveInputs,
     unitsFromBill: unitsFromBill,
     applianceUsage: applianceUsage,
     applianceTotals: applianceTotals,
     ageingFactor: ageingFactor,
     maxPanelsForRoof: maxPanelsForRoof,
-    computeSubsidy: computeSubsidy,
-    batteryFor: batteryFor,
     inverterSizeFor: inverterSizeFor,
     gridBillWithSolar: gridBillWithSolar,
+    computePayback: computePayback,
+    computeIrr: computeIrr,
     roundTo: roundTo
   });
 });

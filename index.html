@@ -1,15 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101614" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="A plain-language home rooftop solar planner for India. See what size you need, what it costs and what you save.">
-  <title>Home solar planner</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23163a33'/%3E%3Ccircle cx='16' cy='16' r='5.5' fill='%23f0b357'/%3E%3Cpath d='M16 4v3.5M16 24.5V28M4 16h3.5M24.5 16H28M7.5 7.5l2.5 2.5M22 22l2.5 2.5M24.5 7.5L22 10M10 22l-2.5 2.5' stroke='%23f0b357' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#F6EEDF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131A26" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="A plain-language home rooftop solar planner for India. See what you pay, what you save and when your money comes back.">
+  <title>Solar Planner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23182236'/%3E%3Ccircle cx='16' cy='16' r='5.5' fill='%23F18B4E'/%3E%3Cpath d='M16 4v3.5M16 24.5V28M4 16h3.5M24.5 16H28M7.5 7.5l2.5 2.5M22 22l2.5 2.5M24.5 7.5L22 10M10 22l-2.5 2.5' stroke='%23F18B4E' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Set the theme before first paint so the page never flashes the wrong colours.
+    (function () {
+      try {
+        var raw = localStorage.getItem('homeSolarPlanner.v1');
+        var saved = raw ? JSON.parse(raw) : null;
+        var want = saved && saved.ui && saved.ui.theme;
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme',
+          want === 'dark' || (want !== 'light' && dark) ? 'dark' : 'light');
+      } catch (err) { /* keep the default light theme */ }
+    })();
+  </script>
   <script defer src="src/config.js"></script>
   <script defer src="src/appliances.js"></script>
   <script defer src="src/calc.js"></script>
@@ -18,91 +31,831 @@
   <script defer src="src/ui.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main" id="skipLink">Skip to the plan</a>
+  <a class="skip-link" href="#main" id="skipLink" data-i18n="a11y.skip">Skip to the plan</a>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-          <circle cx="16" cy="16" r="6.2" fill="none" stroke="currentColor" stroke-width="2"></circle>
-          <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M16 2.5v4M16 25.5v4M2.5 16h4M25.5 16h4M6.5 6.5l2.8 2.8M22.7 22.7l2.8 2.8M25.5 6.5l-2.8 2.8M9.3 22.7l-2.8 2.8"></path>
-          </g>
-        </svg>
-        <span id="brandText">Home solar planner</span>
-      </div>
-      <button type="button" class="theme-button" id="themeToggle" aria-label="Switch theme">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="theme-icon theme-icon-sun">
-          <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"></circle>
-          <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-            <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"></path>
-          </g>
-        </svg>
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="theme-icon theme-icon-moon">
-          <path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8.2 8.2 0 1 0 10.1 10.1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
-        </svg>
-        <span id="themeLabel">Dark mode</span>
-      </button>
-    </div>
-  </header>
-
-  <div class="pinned" id="pinned">
-    <div class="pinned-inner">
-      <button type="button" class="answer-headline" id="answerHeadline" aria-expanded="false" data-explain="size"></button>
-
-      <div class="answers" id="answers">
-        <button type="button" class="answer" id="ansSavingBtn" data-explain="saving" aria-expanded="false">
-          <span class="answer-label" id="ansSavingLabel">Saving a year</span>
-          <strong class="answer-value metric-money" id="ansSaving"></strong>
-          <span class="answer-note" id="ansSavingNote" hidden></span>
-        </button>
-        <button type="button" class="answer" id="ansPayBtn" data-explain="pay" aria-expanded="false">
-          <span class="answer-label" id="ansPayLabel">You pay</span>
-          <strong class="answer-value metric-money" id="ansPay"></strong>
-          <span class="answer-note" id="ansPayNote" hidden></span>
-        </button>
-        <button type="button" class="answer" id="ansPaybackBtn" data-explain="payback" aria-expanded="false">
-          <span class="answer-label" id="ansPaybackLabel">Money back in</span>
-          <strong class="answer-value metric-time" id="ansPayback"></strong>
-          <span class="answer-note" id="ansPaybackNote" hidden></span>
-        </button>
-      </div>
-
-      <div class="explain-box" id="explainBox" hidden>
-        <div class="explain-copy">
-          <strong id="explainTitle"></strong>
-          <p id="explainText"></p>
-        </div>
-        <button type="button" class="explain-close" id="explainClose" aria-label="Close">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
-        </button>
-      </div>
-
-      <nav class="jumps" id="jumps" aria-label="Jump to a section">
-        <button type="button" class="jump" data-jump="use">Use</button>
-        <button type="button" class="jump" data-jump="panels">Panels</button>
-        <button type="button" class="jump" data-jump="money">Money</button>
-        <button type="button" class="jump" data-jump="thirty">30 years</button>
-      </nav>
-    </div>
+  <!-- Short warning pop-up: sits below the header, hides by itself after a few seconds, and comes back when the warning changes. Tap to go to the fixing box. -->
+  <div class="warnbar" id="warnBar" role="status" aria-live="polite" hidden>
+    <button class="warn-btn" id="warnBtn" type="button">
+      <svg class="warn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.2"/></svg>
+      <span class="warn-text" id="warnText"></span>
+      <span class="warn-count" id="warnCount" hidden></span>
+      <svg class="warn-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
   </div>
 
-  <main id="main" class="page" tabindex="-1">
-    <div class="restore-note" id="restoreNote" hidden></div>
-    <div class="warnings" id="warnings" hidden></div>
+  <!-- Print / Save as PDF summary (only shown when printing) -->
+  <section class="print-summary" id="printSummary" aria-hidden="true"></section>
 
-    <div id="sections"></div>
+  <div class="app" id="top">
 
-    <footer class="footer">
-      <p id="rulesLine"></p>
-      <p><a id="portalLink" href="https://pmsuryaghar.gov.in/" target="_blank" rel="noopener noreferrer"></a></p>
-      <p class="footer-small" id="savedNote"></p>
-    </footer>
-  </main>
+    <header class="topbar" id="topbar">
+      <a class="brand" href="#top" id="brandLink">
+        <svg class="brand-mark" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="14" r="5" fill="currentColor" stroke="none"/><path d="M14 2.5v4M14 21.5v4M2.5 14h4M21.5 14h4M5.9 5.9l2.8 2.8M19.3 19.3l2.8 2.8M5.9 22.1l2.8-2.8M19.3 8.7l2.8-2.8"/></svg>
+        <span class="brand-name" data-i18n="meta.appName">Solar Planner</span>
+      </a>
+      <div class="top-actions">
+        <button class="lang-btn" id="langBtn" type="button" aria-haspopup="dialog" aria-label="Language">
+          <span id="langShort">EN</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch to dark mode">
+          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
+          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Small copy that stays on screen while scrolling down the plan -->
+    <div class="minibar" id="miniBar" aria-hidden="true">
+      <span class="mini-spec" id="miniSpec"></span>
+      <span class="mini-copy" id="miniCopy"></span>
+    </div>
+
+    <main id="main" tabindex="-1">
+
+      <!-- ============================ MY SYSTEM ============================ -->
+      <section class="view" id="viewSystem" aria-label="My system">
+
+        <section class="answer" id="answer" aria-label="Your plan">
+          <svg class="answer-sun" viewBox="0 0 60 60" fill="none" aria-hidden="true">
+            <circle class="sun-disc" cx="30" cy="30" r="15" fill="#E0602A"/>
+            <circle class="sun-ring" cx="30" cy="30" r="9" fill="none" stroke="#F6EEDF" stroke-width="1.6" opacity=".65"/>
+            <g class="sun-rays" stroke="#1A2438" stroke-width="2" stroke-linecap="round"><path d="M30 4v7M30 49v7M4 30h7M49 30h7M11.6 11.6l5 5M43.4 43.4l5 5M11.6 48.4l5-5M43.4 16.6l5-5"/></g>
+          </svg>
+          <p class="kicker" data-i18n="hero.kicker">Your plan</p>
+          <p class="answer-big" id="answerBig"><span id="payLead"></span><strong class="money" id="payVal"></strong><em id="payTail"></em></p>
+          <p class="answer-note" id="payNote" hidden></p>
+          <div class="answer-lines" id="answerLines">
+            <p class="answer-line"><span id="saveLead"></span><strong class="money" id="saveVal"></strong><span id="saveTail"></span></p>
+            <p class="answer-line"><span id="backLead"></span><strong class="time" id="backVal"></strong><span id="backTail"></span></p>
+          </div>
+          <p class="answer-spec">
+            <i class="sq-made" aria-hidden="true"></i><span id="specMade"></span>
+            <span class="sep" aria-hidden="true">/</span>
+            <i class="sq-used" aria-hidden="true"></i><span id="specKw"></span>
+          </p>
+        </section>
+
+        <!-- 01 Your home -->
+        <section class="sec" id="homeSec" aria-labelledby="homeTitle">
+          <div class="sec-head">
+            <h2 id="homeTitle"><span class="num">01</span><span data-i18n="home.title">Your home</span></h2>
+            <span class="sec-kicker" data-i18n="home.kicker">Updates live</span>
+          </div>
+
+          <!-- Monthly use: type or − / + ; swipe or tap the word to switch units / ₹ -->
+          <div class="field" data-field="use">
+            <label class="field-label" for="inUse" data-i18n="home.monthlyUse">Monthly use</label>
+            <div class="stepper" id="useStepper">
+              <button type="button" data-step="use" data-dir="-1" data-i18n-aria="a11y.lessUse" aria-label="Less monthly use">−</button>
+              <div class="val used">
+                <input class="val-input" id="inUse" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="useHint">
+                <button class="unit-toggle" id="unitToggle" type="button" aria-label="Switch between units and rupees">
+                  <span id="unitWord">units</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h15l-3.5-3.5M20 15.5H5l3.5 3.5"/></svg>
+                </button>
+              </div>
+              <button type="button" data-step="use" data-dir="1" data-i18n-aria="a11y.moreUse" aria-label="More monthly use">+</button>
+            </div>
+            <p class="hint" id="useHint"></p>
+            <button class="text-link" id="applianceLink" type="button">
+              <span data-i18n="home.dontKnow">Don’t know your units?</span>
+              <span class="text-link-sub" data-i18n="home.applianceLink">Work it out from your appliances</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+
+          <div class="two">
+            <div class="field" data-field="rate">
+              <label class="field-label" for="inRate" data-i18n="home.rate">You pay per unit</label>
+              <div class="stepper compact">
+                <button type="button" data-step="rate" data-dir="-1" data-i18n-aria="a11y.lessRate" aria-label="Less rate per unit">−</button>
+                <div class="val money"><span class="cur">₹</span><input class="val-input" id="inRate" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"></div>
+                <button type="button" data-step="rate" data-dir="1" data-i18n-aria="a11y.moreRate" aria-label="More rate per unit">+</button>
+              </div>
+            </div>
+            <div class="field" data-field="exportCredit">
+              <div class="field-label has-info">
+                <label for="inExportCredit" data-i18n="home.exportRate">You get per unit sent to grid</label>
+                <button class="info-btn" type="button" data-info="exportCredit" aria-label="What does this mean?">i</button>
+              </div>
+              <div class="stepper compact">
+                <button type="button" data-step="exportCredit" data-dir="-1" data-i18n-aria="a11y.lessExport" aria-label="Less export rate">−</button>
+                <div class="val money"><span class="cur">₹</span><input class="val-input" id="inExportCredit" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"></div>
+                <button type="button" data-step="exportCredit" data-dir="1" data-i18n-aria="a11y.moreExport" aria-label="More export rate">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="two">
+            <div class="field" data-field="panels">
+              <div class="field-label">
+                <label for="inPanels" data-i18n="home.panels">Number of panels</label>
+                <span class="tag auto" id="panelsTag" data-i18n="home.suggested">suggested</span>
+              </div>
+              <div class="stepper compact">
+                <button type="button" data-step="panels" data-dir="-1" data-i18n-aria="a11y.lessPanels" aria-label="Fewer panels">−</button>
+                <div class="val"><input class="val-input" id="inPanels" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" enterkeyhint="done"></div>
+                <button type="button" data-step="panels" data-dir="1" data-i18n-aria="a11y.morePanels" aria-label="More panels">+</button>
+              </div>
+            </div>
+            <div class="field" data-field="panelWatts">
+              <label class="field-label" for="inPanelWatts" data-i18n="home.watts">Watts of each panel</label>
+              <div class="stepper compact">
+                <button type="button" data-step="panelWatts" data-dir="-1" data-i18n-aria="a11y.lessWatts" aria-label="Lower panel watts">−</button>
+                <div class="val"><input class="val-input" id="inPanelWatts" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>W</small></div>
+                <button type="button" data-step="panelWatts" data-dir="1" data-i18n-aria="a11y.moreWatts" aria-label="Higher panel watts">+</button>
+              </div>
+            </div>
+          </div>
+          <!-- Sits below the pair, never inside a field: a helper link under one
+               box must not push that box out of line with its neighbour. -->
+          <button class="text-link tiny" id="useSuggested" type="button" hidden>
+            <span data-i18n="home.useSuggested">Use suggested</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+
+          <div class="two">
+            <div class="field" data-field="totalPrice">
+              <div class="field-label">
+                <label for="inTotalPrice" data-i18n="home.totalCost">Total cost</label>
+                <span class="tag est" id="costTag" data-i18n="home.estimateTag">estimate</span>
+              </div>
+              <div class="stepper compact">
+                <button type="button" data-step="totalPrice" data-dir="-1" data-i18n-aria="a11y.lessCost" aria-label="Lower total cost">−</button>
+                <div class="val money"><span class="cur">₹</span><input class="val-input" id="inTotalPrice" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Cost?"></div>
+                <button type="button" data-step="totalPrice" data-dir="1" data-i18n-aria="a11y.moreCost" aria-label="Higher total cost">+</button>
+              </div>
+            </div>
+            <div class="field" data-field="subsidy">
+              <div class="field-label has-info">
+                <label for="inSubsidy" data-i18n="home.subsidy">Your subsidy</label>
+                <button class="info-btn" type="button" data-info="subsidy" aria-label="What does this mean?">i</button>
+              </div>
+              <div class="stepper compact">
+                <button type="button" data-step="subsidy" data-dir="-1" data-i18n-aria="a11y.lessSubsidy" aria-label="Lower subsidy">−</button>
+                <div class="val money"><span class="cur">₹</span><input class="val-input" id="inSubsidy" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="None"></div>
+                <button type="button" data-step="subsidy" data-dir="1" data-i18n-aria="a11y.moreSubsidy" aria-label="Higher subsidy">+</button>
+              </div>
+            </div>
+          </div>
+          <p class="hint" data-i18n="home.costHint">Leave the cost empty for a rough estimate. Leave the subsidy empty to see the price before subsidy.</p>
+
+          <!-- Fine-tune (closed by default) -->
+          <button class="fine" id="fineToggle" type="button" aria-expanded="false" aria-controls="finePanel">
+            <span class="fine-text">
+              <span class="fine-title" data-i18n="home.fineTitle">Fine-tune</span>
+              <span class="fine-sub" data-i18n="home.fineSub">Roof space, sun hours, price rise, care cost and more</span>
+            </span>
+            <span class="fine-plus" id="finePlus" aria-hidden="true">+</span>
+          </button>
+
+          <div class="fine-panel" id="finePanel" hidden>
+            <div class="two">
+              <div class="field" data-field="roofAreaM2">
+                <div class="field-label has-info">
+                  <label for="inRoofAreaM2" data-i18n="home.roof">Roof space you can use</label>
+                  <button class="info-btn" type="button" data-info="roofSpace" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="roofAreaM2" data-dir="-1" data-i18n-aria="a11y.lessRoof" aria-label="Less roof space">−</button>
+                  <div class="val"><input class="val-input" id="inRoofAreaM2" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>m²</small></div>
+                  <button type="button" data-step="roofAreaM2" data-dir="1" data-i18n-aria="a11y.moreRoof" aria-label="More roof space">+</button>
+                </div>
+              </div>
+              <div class="field" data-field="approvedLoadKw">
+                <div class="field-label has-info">
+                  <label for="inApprovedLoadKw" data-i18n="home.load">Approved load</label>
+                  <button class="info-btn" type="button" data-info="approvedLoad" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="approvedLoadKw" data-dir="-1" data-i18n-aria="a11y.lessLoad" aria-label="Less approved load">−</button>
+                  <div class="val"><input class="val-input" id="inApprovedLoadKw" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>kW</small></div>
+                  <button type="button" data-step="approvedLoadKw" data-dir="1" data-i18n-aria="a11y.moreLoad" aria-label="More approved load">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field" data-field="inverterKw">
+              <div class="field-label">
+                <label for="inInverterKw" data-i18n="home.inverter">Inverter size</label>
+                <span class="tag auto" id="inverterTag" data-i18n="home.suggested">suggested</span>
+                <button class="info-btn" type="button" data-info="inverter" aria-label="What does this mean?">i</button>
+              </div>
+              <div class="stepper compact">
+                <button type="button" data-step="inverterKw" data-dir="-1" data-i18n-aria="a11y.lessInverter" aria-label="Smaller inverter">−</button>
+                <div class="val"><input class="val-input" id="inInverterKw" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>kW</small></div>
+                <button type="button" data-step="inverterKw" data-dir="1" data-i18n-aria="a11y.moreInverter" aria-label="Bigger inverter">+</button>
+              </div>
+              <button class="text-link tiny" id="useSuggestedInverter" type="button" hidden>
+                <span data-i18n="home.useSuggested">Use suggested</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </button>
+            </div>
+
+            <div class="two">
+              <div class="field" data-field="sunHours">
+                <div class="field-label has-info">
+                  <label for="inSunHours" data-i18n="home.sun">Sun hours a day</label>
+                  <button class="info-btn" type="button" data-info="sunHours" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="sunHours" data-dir="-1" data-i18n-aria="a11y.lessSun" aria-label="Fewer sun hours">−</button>
+                  <div class="val"><input class="val-input" id="inSunHours" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>h</small></div>
+                  <button type="button" data-step="sunHours" data-dir="1" data-i18n-aria="a11y.moreSun" aria-label="More sun hours">+</button>
+                </div>
+              </div>
+              <div class="field" data-field="efficiencyPct">
+                <div class="field-label has-info">
+                  <label for="inEfficiencyPct" data-i18n="home.efficiency">Panel efficiency</label>
+                  <button class="info-btn" type="button" data-info="efficiencyPct" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="efficiencyPct" data-dir="-1" data-i18n-aria="a11y.lessEff" aria-label="Lower efficiency">−</button>
+                  <div class="val"><input class="val-input" id="inEfficiencyPct" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>%</small></div>
+                  <button type="button" data-step="efficiencyPct" data-dir="1" data-i18n-aria="a11y.moreEff" aria-label="Higher efficiency">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="two">
+              <div class="field" data-field="priceRisePct">
+                <div class="field-label has-info">
+                  <label for="inPriceRisePct" data-i18n="home.priceRise">Price rise a year</label>
+                  <button class="info-btn" type="button" data-info="priceRisePct" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="priceRisePct" data-dir="-1" data-i18n-aria="a11y.lessRise" aria-label="Less price rise">−</button>
+                  <div class="val"><input class="val-input" id="inPriceRisePct" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>%</small></div>
+                  <button type="button" data-step="priceRisePct" data-dir="1" data-i18n-aria="a11y.moreRise" aria-label="More price rise">+</button>
+                </div>
+              </div>
+              <div class="field" data-field="planYear">
+                <div class="field-label has-info">
+                  <label for="inPlanYear" data-i18n="home.planYear">Plan year</label>
+                  <button class="info-btn" type="button" data-info="planYear" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="planYear" data-dir="-1" data-i18n-aria="a11y.lessPlanYear" aria-label="Earlier plan year">−</button>
+                  <div class="val"><input class="val-input" id="inPlanYear" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" enterkeyhint="done"></div>
+                  <button type="button" data-step="planYear" data-dir="1" data-i18n-aria="a11y.morePlanYear" aria-label="Later plan year">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="two">
+              <div class="field" data-field="firstYearLossPct">
+                <div class="field-label has-info">
+                  <label for="inFirstYearLossPct" data-i18n="home.firstLoss">Panel ageing in year 1</label>
+                  <button class="info-btn" type="button" data-info="ageing" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="firstYearLossPct" data-dir="-1" data-i18n-aria="a11y.lessFirstLoss" aria-label="Less ageing in year 1">−</button>
+                  <div class="val"><input class="val-input" id="inFirstYearLossPct" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>%</small></div>
+                  <button type="button" data-step="firstYearLossPct" data-dir="1" data-i18n-aria="a11y.moreFirstLoss" aria-label="More ageing in year 1">+</button>
+                </div>
+              </div>
+              <div class="field" data-field="yearlyLossPct">
+                <div class="field-label has-info">
+                  <label for="inYearlyLossPct" data-i18n="home.yearlyLoss">Panel ageing after year 1</label>
+                  <button class="info-btn" type="button" data-info="ageing" aria-label="What does this mean?">i</button>
+                </div>
+                <div class="stepper compact">
+                  <button type="button" data-step="yearlyLossPct" data-dir="-1" data-i18n-aria="a11y.lessYearlyLoss" aria-label="Less ageing after year 1">−</button>
+                  <div class="val"><input class="val-input" id="inYearlyLossPct" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>%</small></div>
+                  <button type="button" data-step="yearlyLossPct" data-dir="1" data-i18n-aria="a11y.moreYearlyLoss" aria-label="More ageing after year 1">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fine-row">
+              <div class="fine-text">
+                <span class="fine-title small"><span data-i18n="home.careTitle">Yearly care cost</span> <span class="tag" id="careTag">off</span></span>
+                <span class="fine-sub" data-i18n="home.careSub">Cleaning, checks and small repairs</span>
+              </div>
+              <button class="switch" id="careSwitch" type="button" role="switch" aria-checked="false" aria-label="Add a yearly care cost"><span></span></button>
+            </div>
+            <div class="field care-field" id="careField" data-field="careCostPerYear">
+              <div class="stepper compact">
+                <button type="button" data-step="careCostPerYear" data-dir="-1" data-i18n-aria="a11y.lessCare" aria-label="Less yearly care cost">−</button>
+                <div class="val money"><span class="cur">₹</span><input class="val-input" id="inCareCostPerYear" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"><small>/ year</small></div>
+                <button type="button" data-step="careCostPerYear" data-dir="1" data-i18n-aria="a11y.moreCare" aria-label="More yearly care cost">+</button>
+              </div>
+              <p class="hint" id="careHint"></p>
+            </div>
+
+            <div class="field notes-field">
+              <label class="field-label" for="inQuoteNotes" data-i18n="home.notesTitle">Notes from the quote</label>
+              <textarea class="notes-input" id="inQuoteNotes" rows="3" maxlength="600" spellcheck="false" data-i18n-placeholder="home.notesPlaceholder" placeholder="For example: 25-year panel warranty, 5-year inverter warranty"></textarea>
+              <p class="hint" data-i18n="home.notesHint">Notes never change any number.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 02 Each month (navy worked-sum panel) -->
+        <section class="ink-panel" id="monthPanel" aria-labelledby="monthTitle">
+          <div class="panel-head">
+            <h2 id="monthTitle"><span class="num">02</span><span data-i18n="month.title">Each month</span></h2>
+            <span class="panel-kicker" data-i18n="month.kicker">Year 1</span>
+          </div>
+          <div class="eq">
+            <span class="eq-tag" data-i18n="month.nowTag">Now</span>
+            <p class="eq-text"><b class="p-used" id="mNowUsed"></b> <span data-i18n="month.nowMid">units used ×</span> <b class="p-money" id="mNowRate"></b> <span data-i18n="month.eqMid">=</span> <b class="p-money" id="mNowBill"></b> <span data-i18n="month.billWord">bill</span></p>
+          </div>
+          <div class="eq">
+            <span class="eq-tag solar" data-i18n="month.solarTag">With solar</span>
+            <p class="eq-text">(<b class="p-used" id="mSolUsed"></b> <span data-i18n="month.used">used</span> − <b class="p-made" id="mSolMade"></b> <span data-i18n="month.made">made</span>) × <b class="p-money" id="mSolRate"></b> <span class="nw">= <b class="p-credit" id="mSolBill"></b> <span data-i18n="month.billWord">bill</span></span></p>
+          </div>
+          <p class="panel-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/></svg>
+            <span data-i18n="month.noteNormal">If you use more than you make, your normal rate is used.</span>
+          </p>
+        </section>
+
+        <!-- 03 Each year (first year) -->
+        <section class="sec year-sec" id="yearSec" aria-labelledby="yearTitle">
+          <div class="sec-head">
+            <h2 id="yearTitle"><span class="num">03</span><span data-i18n="year.title">Each year</span><small data-i18n="year.kicker">(first year)</small></h2>
+          </div>
+
+          <div class="big-duo">
+            <button class="cell cell-btn" type="button" data-explain="used">
+              <span class="bd-label"><i class="sq-used" aria-hidden="true"></i> <span data-i18n="year.usedLabel">Units used</span></span>
+              <span class="bd-val used"><span id="yUsed">0</span><small data-i18n="year.unitWord">units</small></span>
+            </button>
+            <button class="cell cell-btn" type="button" data-explain="made">
+              <span class="bd-label"><i class="sq-made" aria-hidden="true"></i> <span data-i18n="year.madeLabel">Units made</span></span>
+              <span class="bd-val made"><span id="yMade">0</span><small data-i18n="year.unitWord">units</small></span>
+            </button>
+          </div>
+
+          <div class="save-row">
+            <button class="save-btn" type="button" data-explain="save" id="saveBtn">
+              <span class="save-label" id="ySaveLabel">You save</span>
+              <span class="save-val" id="ySave"></span>
+            </button>
+            <button class="ret" type="button" data-explain="yearly" aria-label="Why this yearly return" id="retBtn">
+              <b id="yRet">0%</b>
+              <span data-i18n="year.retText">a year back on your money</span>
+            </button>
+          </div>
+
+          <div class="see-title"><h3 data-i18n="year.seeMore">See more</h3><span data-i18n="year.seeHint">Tap any answer to see why</span></div>
+          <div class="see-list">
+            <button class="see-item" type="button" data-explain="size">
+              <span class="see-label" data-i18n="year.size">Size</span><span class="see-dots" aria-hidden="true"></span>
+              <span class="see-val used" id="ySize"></span>
+              <svg class="see-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button class="see-item" type="button" data-explain="roof">
+              <span class="see-label" data-i18n="year.roof">Roof space</span><span class="see-dots" aria-hidden="true"></span>
+              <span class="see-val" id="yRoof"></span>
+              <svg class="see-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button class="see-item" type="button" data-explain="share">
+              <span class="see-label" data-i18n="year.share">Solar covers</span><span class="see-dots" aria-hidden="true"></span>
+              <span class="see-val time" id="yShare"></span>
+              <svg class="see-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button class="see-item" type="button" data-explain="inverter">
+              <span class="see-label" data-i18n="year.inverter">Inverter size</span><span class="see-dots" aria-hidden="true"></span>
+              <span class="see-val used" id="yInverter"></span>
+              <svg class="see-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button class="see-item" type="button" data-explain="thirty">
+              <span class="see-label" data-i18n="year.thirty">30-year saving</span><span class="see-dots" aria-hidden="true"></span>
+              <span class="see-val money" id="yThirty"></span>
+              <svg class="see-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+          <p class="tap-hint" data-i18n="year.tapHint">Every figure uses your own numbers.</p>
+        </section>
+
+        <footer class="footer">
+          <button class="more-btn" id="moreBtn" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4"/><path d="M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></svg>
+            <span data-i18n="more.button">Share · Save · More</span>
+          </button>
+          <p class="footnote" data-i18n="footer.note">Estimates only. Check a real quote before you pay.</p>
+          <p class="footer-links"><a id="portalLink" href="https://pmsuryaghar.gov.in/" target="_blank" rel="noopener noreferrer" data-i18n="footer.portal">Official PM Surya Ghar portal</a></p>
+          <p class="footer-small"><span data-i18n="footer.saved">Saved on this device</span> · <span id="rulesLine"></span></p>
+        </footer>
+      </section>
+
+      <!-- ============================ COMPARE (Stage D) ============================ -->
+      <section class="view view-compare" id="viewCompare" hidden aria-label="Compare">
+        <header class="cmp-head">
+          <p class="kicker" data-i18n="compare.kicker">Compare</p>
+          <h2 class="cmp-title" data-i18n="compare.title">Compare four systems</h2>
+          <p class="cmp-intro" data-i18n="compare.intro">System A is My system. Systems B, C and D are new systems you can change. All four use your monthly use, rates and sun hours from My system.</p>
+          <button class="text-link cmp-main-link" id="cmpGoMain" type="button" data-goto="system" data-i18n-aria="compare.editMainAria" aria-label="Go to My system to change monthly use and rates">
+            <span data-i18n="compare.editMain">Change use and rates in My system</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </header>
+
+        <!-- Short view first: one card for each system -->
+        <section class="cmp-sec" aria-labelledby="cmpCardsHead">
+          <div class="sec-head cmp-sec-head">
+            <h3 id="cmpCardsHead" class="cmp-h3" data-i18n="compare.cardsTitle">Short view</h3>
+            <span class="sec-kicker" data-i18n="compare.cardsKicker">Up to 4 systems</span>
+          </div>
+          <p class="cmp-lede" data-i18n="compare.cardsHint">The big number is what is left after paying for the panels over 30 years.</p>
+          <div class="cmp-cards" id="cmpCards"></div>
+        </section>
+
+        <!-- The money-back race along a line -->
+        <section class="cmp-sec cmp-race-sec" aria-labelledby="cmpRaceHead">
+          <div class="sec-head cmp-sec-head">
+            <h3 id="cmpRaceHead" class="cmp-h3" data-i18n="compare.raceTitle">The money-back race</h3>
+            <span class="sec-kicker" data-i18n="compare.raceKicker">All start together</span>
+          </div>
+          <p class="cmp-lede" id="cmpRaceHint" data-i18n="compare.raceHint">Each dot runs along the years and stops at the year its money comes back. All start together at 0.</p>
+          <div class="cmp-race" id="cmpRace" role="img" aria-labelledby="cmpRaceHead" aria-describedby="cmpRaceHint">
+            <div class="cmp-race-axis" aria-hidden="true">
+              <span class="cmp-race-tick is-first" style="left:0%">0</span>
+              <span class="cmp-race-tick" style="left:33.3333%">10</span>
+              <span class="cmp-race-tick" style="left:66.6667%">20</span>
+              <span class="cmp-race-tick is-last" style="left:100%">30</span>
+            </div>
+            <div class="cmp-race-lanes" id="cmpRaceLanes"></div>
+            <p class="cmp-race-foot" data-i18n="compare.raceFoot">The numbers along the line are years. A dot stops where that system’s money comes back.</p>
+          </div>
+        </section>
+
+        <!-- One 30-year chart with a line for each system -->
+        <section class="cmp-sec cmp-chart-sec" aria-labelledby="cmpChartHead">
+          <div class="sec-head cmp-sec-head">
+            <h3 id="cmpChartHead" class="cmp-h3" data-i18n="compare.chartTitle">Money left after paying, over 30 years</h3>
+            <span class="sec-kicker" data-i18n="compare.chartKicker">One line for each</span>
+          </div>
+          <p class="cmp-lede" id="cmpChartHint" data-i18n="compare.chartHint">Tap the chart or use the arrow keys to read every system in a year.</p>
+          <div class="cmp-chart-wrap" id="cmpChartWrap">
+            <svg class="yr-svg cmp-svg" id="cmpChart" viewBox="0 0 320 196" role="img" tabindex="0" aria-describedby="cmpChartHint" aria-label="One 30-year chart with a line for each system">
+              <defs>
+                <clipPath id="cmpClip"><rect id="cmpClipRect" x="0" y="0" width="0" height="196"/></clipPath>
+              </defs>
+              <line id="cmpGridTop" class="yr-grid-line" x1="54" x2="312" y1="26" y2="26"/>
+              <line id="cmpGridBottom" class="yr-grid-line" x1="54" x2="312" y1="170" y2="170"/>
+              <line id="cmpZero" class="yr-zero-line" x1="54" x2="312" y1="0" y2="0"/>
+              <text id="cmpMaxLabel" class="yr-y-label" x="47" y="0" text-anchor="end"></text>
+              <text id="cmpMinLabel" class="yr-y-label" x="47" y="0" text-anchor="end"></text>
+              <text id="cmpZeroLabel" class="yr-zero-label" x="47" y="0" text-anchor="end">₹0</text>
+              <g clip-path="url(#cmpClip)"><g id="cmpLines"></g></g>
+              <line id="cmpInspectLine" class="cmp-inspect-guide" x1="0" x2="0" y1="26" y2="170"/>
+              <g id="cmpInspectDots" aria-hidden="true"></g>
+              <g id="cmpXLabels" class="yr-x-labels" aria-hidden="true"></g>
+            </svg>
+          </div>
+          <div class="cmp-legend" id="cmpLegend" aria-hidden="true"></div>
+          <div class="cmp-readout" id="cmpReadout" hidden>
+            <p class="cmp-readout-year" id="cmpReadoutYear"></p>
+            <ul class="cmp-readout-list" id="cmpReadoutList"></ul>
+          </div>
+          <p class="sr-only" id="cmpInspectLive" aria-live="polite"></p>
+          <p class="yr-cap" data-i18n="compare.chartCap">Each line shows the money a system stands at after paying for its panels. Below ₹0 means the money is not back yet. Year 0 is the day you pay.</p>
+        </section>
+
+        <!-- Compare everything / Only differences -->
+        <section class="cmp-sec cmp-table-sec" aria-labelledby="cmpTableHead">
+          <div class="sec-head cmp-sec-head">
+            <h3 id="cmpTableHead" class="cmp-h3" data-i18n="compare.tableTitle">Compare everything</h3>
+            <span class="sec-kicker" data-i18n="compare.tableKicker">Side by side</span>
+          </div>
+          <div class="cmp-toggle" role="group" aria-label="Choose what the table shows" data-i18n-aria="compare.toggleAria">
+            <button class="cmp-toggle-btn is-on" id="cmpShowAll" type="button" aria-pressed="true" data-cmp-view="all" data-i18n="compare.tabAll">Compare everything</button>
+            <button class="cmp-toggle-btn" id="cmpShowDiff" type="button" aria-pressed="false" data-cmp-view="diff" data-i18n="compare.tabDiff">Only differences</button>
+          </div>
+          <p class="cmp-table-hint" id="cmpTableHint"></p>
+          <div class="yr-table-wrap cmp-table-wrap" id="cmpTableWrap" tabindex="0" role="region" aria-label="All systems side by side" data-i18n-aria="compare.tableAria">
+            <table class="cmp-table" id="cmpTable">
+              <thead>
+                <tr id="cmpTableHeadRow">
+                  <th scope="col" class="cmp-col-what" data-i18n="compare.colWhat">What</th>
+                </tr>
+              </thead>
+              <tbody id="cmpTableBody"></tbody>
+            </table>
+          </div>
+          <p class="cmp-empty" id="cmpTableEmpty" hidden></p>
+        </section>
+
+        <!-- Change a quote: the three new systems -->
+        <section class="cmp-sec cmp-quotes-sec" id="cmpQuotes" aria-labelledby="cmpQuotesHead">
+          <div class="sec-head cmp-sec-head">
+            <h3 id="cmpQuotesHead" class="cmp-h3" data-i18n="compare.quotesTitle">Change a quote</h3>
+            <span class="sec-kicker" data-i18n="compare.quotesKicker">Only four numbers</span>
+          </div>
+          <p class="cmp-lede" data-i18n="compare.quotesHint">A new system uses only these four numbers. Monthly use, rates, sun hours, ageing, price rise and care cost always come from My system.</p>
+          <div class="cmp-quotes" id="cmpQuotesList"></div>
+          <p class="hint" data-i18n="compare.maxNote">Up to 3 new systems. System A is always My system.</p>
+        </section>
+      </section>
+
+      <!-- ============================ 30 YEARS ============================ -->
+      <section class="view view-years" id="viewYears" hidden aria-label="30 years">
+        <header class="yrs-head">
+          <p class="kicker" data-i18n="years.kicker">30 years</p>
+          <h2 class="yrs-title" data-i18n="years.title">Money left after paying</h2>
+          <p class="yrs-big money" id="yrAhead">₹0</p>
+          <p class="yrs-sub" id="yrSub"></p>
+          <p class="yrs-back" id="yrBackNote"></p>
+        </header>
+
+        <!-- Chart: draws itself, and a flag and a cheer when the money is back -->
+        <section class="yrs-chart" aria-labelledby="yrChartHead">
+          <div class="sec-head yrs-sec-head">
+            <h3 id="yrChartHead" class="yrs-h3" data-i18n="years.chartTitle">Your money, year by year</h3>
+            <span class="sec-kicker" data-i18n="years.chartKicker">You stand</span>
+          </div>
+          <p class="yr-tap-hint" id="yrInspectHint" data-i18n="years.inspectHint">Tap a point on the chart or use the arrow keys to see the year and the money.</p>
+          <div class="yr-chart-wrap" id="yrChartWrap">
+            <svg class="yr-svg" id="yrChart" viewBox="0 0 320 196" role="img" tabindex="0" aria-describedby="yrInspectHint" aria-label="Chart of your money over 30 years">
+              <defs>
+                <clipPath id="yrClip"><rect id="yrClipRect" x="0" y="0" width="0" height="196"/></clipPath>
+              </defs>
+              <!-- Money scale on the left: highest, zero and lowest -->
+              <line id="yrGridTop" class="yr-grid-line" x1="54" x2="312" y1="26" y2="26"/>
+              <line id="yrGridBottom" class="yr-grid-line" x1="54" x2="312" y1="170" y2="170"/>
+              <line id="yrZero" class="yr-zero-line" x1="54" x2="312" y1="0" y2="0"/>
+              <text id="yrMaxLabel" class="yr-y-label" x="47" y="0" text-anchor="end"></text>
+              <text id="yrMinLabel" class="yr-y-label" x="47" y="0" text-anchor="end"></text>
+              <text id="yrZeroLabel" class="yr-zero-label" x="47" y="0" text-anchor="end">₹0</text>
+              <g clip-path="url(#yrClip)">
+                <path id="yrArea" class="yr-area" d=""/>
+                <path id="yrLine" class="yr-line" d=""/>
+              </g>
+              <g id="yrFlag" class="yr-flag">
+                <line id="yrFlagLine" class="yr-flag-line" x1="0" x2="0" y1="0" y2="0"/>
+                <circle id="yrFlagDot" class="yr-flag-dot" cx="0" cy="0" r="5"/>
+                <rect id="yrFlagBox" class="yr-flag-bg" x="0" y="0" width="72" height="19" rx="4"/>
+                <text id="yrFlagText" class="yr-flag-text" x="0" y="0" data-i18n="years.flagText">Money back</text>
+              </g>
+              <g id="yrBurst" class="yr-burst" aria-hidden="true"></g>
+              <circle id="yrEndDot" class="yr-end-dot" cx="0" cy="0" r="4"/>
+              <g id="yrInspect" class="yr-inspect" aria-hidden="true">
+                <line id="yrInspectLine" class="yr-inspect-guide" x1="0" x2="0" y1="26" y2="170"/>
+                <circle id="yrInspectDot" class="yr-inspect-dot" cx="0" cy="0" r="3.4"/>
+                <rect id="yrInspectBox" class="yr-inspect-bg" x="0" y="0" width="0" height="20" rx="4"/>
+                <text id="yrInspectText" class="yr-inspect-text" x="0" y="0" text-anchor="middle"></text>
+              </g>
+              <g id="yrXLabels" class="yr-x-labels" aria-hidden="true"></g>
+            </svg>
+          </div>
+          <p class="sr-only" id="yrInspectLive" aria-live="polite"></p>
+          <div class="yr-legend" aria-hidden="true">
+            <span><i class="yr-key yr-key-line"></i><span data-i18n="years.legendMoney">Money you stand with</span></span>
+            <span id="yrLegendBack"><i class="yr-key yr-key-back"></i><span data-i18n="years.legendBack">Money back year</span></span>
+          </div>
+          <p class="yr-cap" data-i18n="years.chartCap">The line shows the money you stand at after paying for your panels. Below ₹0 means your money is not back yet.</p>
+          <p class="yr-celebrate" id="yrCelebrate" role="status" aria-live="polite" hidden></p>
+        </section>
+
+        <!-- Sliders: the only two sliders in the app -->
+        <section class="yrs-sliders" aria-labelledby="yrSlidersHead">
+          <div class="sec-head yrs-sec-head">
+            <h3 id="yrSlidersHead" class="yrs-h3" data-i18n="years.slidersTitle">What if?</h3>
+            <span class="sec-kicker" data-i18n="years.slidersKicker">Drag to see</span>
+          </div>
+          <p class="yrs-sliders-hint" data-i18n="years.slidersHint">These two numbers change over the 30 years. Drag a slider or use the arrow keys to see what happens.</p>
+          <div class="yr-slider">
+            <div class="yr-slider-head">
+              <label for="yrPriceRise" data-i18n="years.priceRise">Electricity price rise a year</label>
+              <output class="yr-slider-val" id="yrPriceRiseOut" for="yrPriceRise">3%</output>
+            </div>
+            <input class="yr-range" type="range" id="yrPriceRise" min="0" max="20" step="0.1" value="3" aria-describedby="yrPriceRiseHelp">
+            <div class="yr-ends" aria-hidden="true"><span data-i18n="years.rangeLow">0%</span><span id="yrPriceRiseMax">20%</span></div>
+            <p class="yr-slider-help" id="yrPriceRiseHelp"></p>
+          </div>
+          <div class="yr-slider">
+            <div class="yr-slider-head">
+              <label for="yrAgeing" data-i18n="years.ageing">Panel ageing each year</label>
+              <output class="yr-slider-val" id="yrAgeingOut" for="yrAgeing">0.5%</output>
+            </div>
+            <input class="yr-range" type="range" id="yrAgeing" min="0" max="3" step="0.01" value="0.5" aria-describedby="yrAgeingHelp">
+            <div class="yr-ends" aria-hidden="true"><span data-i18n="years.rangeLow">0%</span><span id="yrAgeingMax">3%</span></div>
+            <p class="yr-slider-help" id="yrAgeingHelp"></p>
+          </div>
+        </section>
+
+        <!-- Year table: scrolls sideways, Year column stays fixed -->
+        <section class="yrs-table-sec" aria-labelledby="yrTableHead">
+          <div class="sec-head yrs-sec-head">
+            <h3 id="yrTableHead" class="yrs-h3" data-i18n="years.tableTitle">Year by year</h3>
+            <span class="sec-kicker" data-i18n="years.tableKicker">Swipe sideways</span>
+          </div>
+          <p class="yrs-table-hint" data-i18n="years.tableHint">Swipe the table sideways. The year stays on the left.</p>
+          <p class="yrs-table-how" data-i18n="years.tableHow">The two bills make You save. Saved so far adds up your savings year after year. You stand is last year's You stand plus this year's You save.</p>
+          <div class="yr-table-wrap" id="yrTableWrap" tabindex="0" role="region" aria-label="All 30 years with the sums" data-i18n-aria="years.tableAria">
+            <table class="yr-table" id="yrTable">
+              <thead>
+                <tr>
+                  <th scope="col" class="yr-col-year" data-i18n="years.cols.year">Year</th>
+                  <th scope="col" data-i18n="years.cols.billWithout">Bill without solar</th>
+                  <th scope="col" data-i18n="years.cols.billWith">Bill with solar</th>
+                  <th scope="col" data-i18n="years.cols.save">You save</th>
+                  <th scope="col" data-i18n="years.cols.stand">You stand</th>
+                </tr>
+              </thead>
+              <tbody id="yrTableBody"></tbody>
+            </table>
+          </div>
+          <p class="yrs-table-foot" data-i18n="years.tableFoot">Each small line is the sum behind the number. Numbers are rounded to the nearest rupee, so a sum can be off by ₹1.</p>
+        </section>
+      </section>
+
+      <section class="view view-placeholder" id="viewLearn" hidden aria-label="Learn">
+        <p class="kicker" data-i18n="tabs.learn">Learn</p>
+        <h2 class="ph-title" id="phLearnTitle"></h2>
+        <p class="ph-text" id="phLearnText"></p>
+        <button class="btn primary" type="button" data-goto="system" data-i18n="placeholders.back">Back to My system</button>
+      </section>
+
+      <!-- ============================ APPLIANCE CALCULATOR ============================ -->
+      <section class="view view-appliances" id="viewAppliances" hidden aria-label="Appliance calculator">
+        <div class="ap-top">
+          <p class="kicker" data-i18n="appliances.kicker">Appliance calculator</p>
+          <button class="ap-cancel-top" id="apCancelTop" type="button" data-i18n-aria="appliances.cancelAria" aria-label="Cancel and go back to your plan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            <span data-i18n="appliances.cancel">Cancel</span>
+          </button>
+        </div>
+        <h2 class="ap-title" data-i18n="appliances.title">Work out your units</h2>
+        <p class="ap-intro" data-i18n="appliances.intro">Add the things you use at home and change how many, the watts and the hours a day. We add up your units a day and your units a month.</p>
+
+        <div class="ap-list-head">
+          <p class="ap-list-hint" data-i18n="appliances.listHint">Type a number or use − and +. Change anything that is not right for your home.</p>
+          <button class="ap-reset" id="apReset" type="button" data-i18n-aria="appliances.resetAria" aria-label="Reset to the 14 starting appliances">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>
+            <span data-i18n="appliances.reset">Reset list</span>
+          </button>
+        </div>
+        <ul class="ap-list" id="apList"></ul>
+        <p class="ap-empty" id="apEmpty" data-i18n="appliances.empty" hidden>No appliances in the list. Add one below, or tap Reset list to bring back the starting 14.</p>
+
+        <section class="ap-add" id="apAdd" aria-labelledby="apAddTitle">
+          <div class="ap-add-head">
+            <h3 id="apAddTitle" data-i18n="appliances.addTitle">Add another appliance</h3>
+            <p class="ap-add-sub" data-i18n="appliances.addSub">Not in the list? Add it with its watts and hours.</p>
+          </div>
+          <div class="field">
+            <label class="field-label" for="apCustomName" data-i18n="appliances.customName">Name</label>
+            <input class="ap-text" id="apCustomName" type="text" maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="For example: Air cooler" data-i18n-placeholder="appliances.customNamePlaceholder">
+          </div>
+          <div class="ap-add-grid">
+            <div class="ap-mini">
+              <label class="ap-mini-label" for="apCustomCount" data-i18n="appliances.count">How many</label>
+              <div class="stepper compact ap-step">
+                <button type="button" data-apcustom="count" data-dir="-1" data-i18n-aria="a11y.less" aria-label="Less">−</button>
+                <div class="val"><input class="val-input" id="apCustomCount" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" enterkeyhint="done"></div>
+                <button type="button" data-apcustom="count" data-dir="1" data-i18n-aria="a11y.more" aria-label="More">+</button>
+              </div>
+            </div>
+            <div class="ap-mini">
+              <label class="ap-mini-label" for="apCustomWatts" data-i18n="appliances.watts">Watts</label>
+              <div class="stepper compact ap-step">
+                <button type="button" data-apcustom="watts" data-dir="-1" data-i18n-aria="a11y.less" aria-label="Less">−</button>
+                <div class="val"><input class="val-input" id="apCustomWatts" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" enterkeyhint="done"></div>
+                <button type="button" data-apcustom="watts" data-dir="1" data-i18n-aria="a11y.more" aria-label="More">+</button>
+              </div>
+            </div>
+            <div class="ap-mini">
+              <label class="ap-mini-label" for="apCustomHours" data-i18n="appliances.hours">Hours a day</label>
+              <div class="stepper compact ap-step">
+                <button type="button" data-apcustom="hours" data-dir="-1" data-i18n-aria="a11y.less" aria-label="Less">−</button>
+                <div class="val"><input class="val-input" id="apCustomHours" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done"></div>
+                <button type="button" data-apcustom="hours" data-dir="1" data-i18n-aria="a11y.more" aria-label="More">+</button>
+              </div>
+            </div>
+          </div>
+          <p class="ap-error" id="apCustomError" role="alert" hidden></p>
+          <button class="btn primary ap-add-btn" id="apAddBtn" type="button" data-i18n="appliances.add">Add appliance</button>
+
+          <div class="ap-putback" id="apPutBack" hidden>
+            <p class="ap-putback-title" data-i18n="appliances.putBack">Put a starter back</p>
+            <p class="ap-putback-hint" data-i18n="appliances.putBackHint">Removed one by mistake? Tap its name to add it back.</p>
+            <div class="ap-chips" id="apChips"></div>
+          </div>
+        </section>
+
+        <section class="ap-total ink-panel" id="apTotal" aria-labelledby="apTotalTitle">
+          <div class="panel-head">
+            <h2 id="apTotalTitle"><span class="num" aria-hidden="true">Σ</span><span data-i18n="appliances.totalsTitle">Your appliances add up to</span></h2>
+            <span class="panel-kicker" data-i18n="appliances.totalsKicker">All together</span>
+          </div>
+          <div class="ap-total-grid">
+            <div class="ap-total-cell">
+              <span class="eq-tag" data-i18n="appliances.totalPower">Total kW</span>
+              <strong class="ap-total-val" id="apTotalKw">0 kW</strong>
+            </div>
+            <div class="ap-total-cell">
+              <span class="eq-tag" data-i18n="appliances.totalDay">Units a day</span>
+              <strong class="ap-total-val p-used" id="apTotalDay">0</strong>
+            </div>
+            <div class="ap-total-cell">
+              <span class="eq-tag" data-i18n="appliances.totalMonth">Units a month</span>
+              <strong class="ap-total-val p-used" id="apTotalMonth">0</strong>
+            </div>
+          </div>
+          <p class="panel-note ap-formula" data-i18n="appliances.formula">Units a month = how many × watts × hours a day × 30 ÷ 1000. Total kW = how many × watts ÷ 1000.</p>
+        </section>
+
+        <div class="ap-actions">
+          <button class="btn primary ap-use" id="apUse" type="button" data-i18n="appliances.use">Use these units</button>
+          <button class="btn ap-cancel" id="apCancel" type="button" data-i18n="appliances.cancel">Cancel</button>
+        </div>
+
+        <!-- Small bar that stays on screen while scrolling the long list -->
+        <div class="ap-bar" id="apBar" role="region" data-i18n-aria="appliances.barAria" aria-label="Use these units in your plan">
+          <div class="ap-bar-total">
+            <span data-i18n="appliances.barTotal">Total a month</span>
+            <strong id="apBarValue">0 units</strong>
+          </div>
+          <button class="btn primary ap-bar-use" id="apBarUse" type="button" data-i18n="appliances.use">Use these units</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabbar" id="tabbar" aria-label="Main menu">
+      <button class="tab active" type="button" data-tab="system" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>
+        <span data-i18n="tabs.system">My system</span>
+      </button>
+      <button class="tab" type="button" data-tab="compare">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M5 7h14"/><path d="m5 7-2.5 6a3 3 0 0 0 5 0L5 7Zm14 0-2.5 6a3 3 0 0 0 5 0L19 7Z"/></svg>
+        <span data-i18n="tabs.compare">Compare</span>
+      </button>
+      <button class="tab" type="button" data-tab="years">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="m7 15 4-4 3 2 4-6"/></svg>
+        <span data-i18n="tabs.years">30 years</span>
+      </button>
+      <button class="tab" type="button" data-tab="learn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2V5Z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></svg>
+        <span data-i18n="tabs.learn">Learn</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Sheets: explanations, share & more, language -->
+  <div class="backdrop" id="backdrop" hidden>
+    <section class="sheet" id="explainSheet" role="dialog" aria-modal="true" aria-labelledby="explainTitle" hidden>
+      <div class="sheet-head">
+        <h2 id="explainTitle"></h2>
+        <button class="sheet-close" type="button" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body" id="explainBody" tabindex="-1"></div>
+    </section>
+
+    <section class="sheet" id="moreSheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle" hidden>
+      <div class="sheet-head">
+        <h2 id="moreTitle" data-i18n="more.sheetTitle">Share and save</h2>
+        <button class="sheet-close" type="button" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <p class="sheet-intro" data-i18n="more.sheetIntro">Your numbers save on this device by themselves.</p>
+        <div class="more-list" id="moreList">
+          <button class="more-item" type="button" data-more="copySummary"><span><b data-i18n="more.copySummary">Copy summary</b><small data-i18n="more.copySummarySub">Plain text you can paste anywhere</small></span></button>
+          <button class="more-item" type="button" data-more="copyLink"><span><b data-i18n="more.copyLink">Copy plan link</b><small data-i18n="more.copyLinkSub">Reopens this plan with the same numbers</small></span></button>
+          <button class="more-item" type="button" data-more="pdf"><span><b data-i18n="more.pdf">Save as PDF</b><small data-i18n="more.pdfSub">Print or save a one-page summary</small></span></button>
+          <button class="more-item" type="button" data-more="whatsapp"><span><b data-i18n="more.whatsapp">Send on WhatsApp</b><small data-i18n="more.whatsappSub">Opens WhatsApp with the summary</small></span></button>
+          <button class="more-item danger" type="button" data-more="startOver"><span><b data-i18n="more.startOver">Start over</b><small data-i18n="more.startOverSub">Clear the numbers on this device</small></span></button>
+        </div>
+        <div class="more-confirm" id="moreConfirm" hidden>
+          <b data-i18n="more.confirmTitle">Start over?</b>
+          <p data-i18n="more.confirmText">This clears the numbers on this device and puts the starting example back.</p>
+          <div class="confirm-row">
+            <button class="btn danger" type="button" id="confirmYes" data-i18n="more.confirmYes">Yes, start over</button>
+            <button class="btn" type="button" id="confirmNo" data-i18n="more.confirmNo">Keep my numbers</button>
+          </div>
+        </div>
+        <p class="sheet-toast" id="moreToast" role="status" aria-live="polite" hidden></p>
+        <p class="more-note" data-i18n="more.linkNote">Only people you send this link to can open your numbers. Nothing is sent anywhere until you share it.</p>
+      </div>
+    </section>
+
+    <section class="sheet" id="langSheet" role="dialog" aria-modal="true" aria-labelledby="langTitle" hidden>
+      <div class="sheet-head">
+        <h2 id="langTitle" data-i18n="langMenu.title">Language</h2>
+        <button class="sheet-close" type="button" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="more-list">
+          <button class="more-item current" type="button" disabled><span><b data-i18n="langMenu.english">English</b><small data-i18n="langMenu.current">Showing</small></span></button>
+          <button class="more-item" type="button" disabled><span><b data-i18n="langMenu.hindi">हिंदी</b><small data-i18n="langMenu.soon">Soon</small></span></button>
+          <button class="more-item" type="button" disabled><span><b data-i18n="langMenu.gujarati">ગુજરાતી</b><small data-i18n="langMenu.soon">Soon</small></span></button>
+        </div>
+        <p class="more-note" data-i18n="langMenu.note">Hindi and Gujarati are coming in a later update.</p>
+      </div>
+    </section>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-
-  <section class="print-summary" id="printSummary" aria-hidden="true"></section>
 
   <noscript>
     <div class="noscript">This planner needs JavaScript to work. Please turn it on in your browser.</div>

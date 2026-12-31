@@ -1,9 +1,12 @@
 /*
- * English wording. Every visible word lives in a text file like this one so
- * Hindi and Gujarati can be added without touching screen code.
+ * Home Solar Planner — all English words on screen (redesign, draft 2).
  *
- * Functions receive the calculation result (r) and F, a small formatting
- * helper from state.js, so explanations always use the person's own numbers.
+ * Screen code reads window.SolarText.en. Other languages (Stage F) add their
+ * own block with the same keys. "Why" helpers take the calculation result
+ * and a small formatting helper f = { money, rate, num, trim, kw, date } and
+ * return { title, parts } where each part is { text, tone }.
+ *
+ * No sentence in this file may ever use the word "agent".
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -14,1014 +17,1143 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  function s(value) { return String(value); }
-  function plural(n, one, many) { return Number(n) === 1 ? one : (many || one + 's'); }
-  function pctText(fraction) { return Math.round(fraction * 100) + '%'; }
-  function paybackText(r, F) {
+  function t(text, tone) {
+    return { text: text, tone: tone || '' };
+  }
+
+  // Plain words for when a compare system gets its money back. Used by the
+  // race description and the chart description.
+  function compareBackPhrase(r) {
     var p = r.payback;
-    if (p.years === null) return null;
-    if (p.years === 0) return 'right away';
-    return F.trim(p.years, 1) + ' ' + plural(p.years, 'year');
+    if (r.size.panels === 0) return 'no panels yet';
+    if (p.year === null) return 'money not back by year 30';
+    if (p.year === 0 || p.years === 0) return 'money back right away';
+    return 'money back in year ' + p.year;
   }
-
-  // 30-year headline and chart helpers. Kept here so every language can write
-  // its own sentences around the same numbers.
-  function thirtyBackLine(r, F) {
-    var p = r.payback;
-    if (r.size.panels === 0) return 'Add panels to see what 30 years looks like.';
-    if (p.years === null || p.year === null) return 'Money is not fully back within 30 years.';
-    if (p.years === 0) return 'You are paid back right away.';
-    return 'Money back in year ' + p.year + '.';
-  }
-
-  function thirtyAheadLine(r, F) {
-    if (r.size.panels === 0) return '';
-    var ahead = r.totals.aheadAfter30;
-    return 'After 30 years you are ' + (ahead >= 0 ? 'ahead by ' : 'behind by ') +
-      F.money(Math.abs(ahead)) + '.';
-  }
-
-  function thirtyPaybackNoteParts(r, F) {
-    var p = r.payback;
-    if (r.size.panels === 0 || p.years === null || p.year === null || p.years === 0) return [];
-    if (p.years === Math.round(p.years)) return [];
-    return [
-      { text: 'That is about ' },
-      { text: F.trim(p.years, 1) + ' ' + plural(p.years, 'year'), tone: 'metric-time' },
-      { text: ' after you pay.' }
-    ];
-  }
-  function thirtyPaybackNote(r, F) { return textOfParts(thirtyPaybackNoteParts(r, F)); }
-
-  function thirtyCareOnParts(amount, F) {
-    return [
-      { text: 'Each year\u2019s saving is after your care cost of ' },
-      { text: F.money(amount), tone: 'metric-money' },
-      { text: ' a year.' }
-    ];
-  }
-  function thirtyCareOnNote(amount, F) { return textOfParts(thirtyCareOnParts(amount, F)); }
-
-  function thirtyMoneySoFar(value, F) {
-    if (Math.abs(value) < 0.5) return 'Back to even';
-    return value > 0 ? 'Ahead by ' + F.money(value) : 'Behind by ' + F.money(-value);
-  }
-
-  // Numbers can carry a colour code for their kind: money, power (kW), area
-  // (m2), percent, time (years/hours) or a plain count. Parts let the screen
-  // colour each number in a sentence without the words changing.
-  function textOfParts(parts) {
-    return parts.map(function (part) { return part.text; }).join('');
-  }
-
-  function pinnedHeadlineParts(r) {
-    if (r.size.panels === 0) {
-      return [{
-        text: r.inputs.monthlyUnits > 0 ? 'No panels in this plan yet' : 'Add your electricity use to start'
-      }];
-    }
-    return [
-      { text: r.size.panels + ' ' + plural(r.size.panels, 'panel', 'panels'), tone: 'metric-count' },
-      { text: ' \u00B7 ' },
-      { text: F_kw(r.size.systemKw), tone: 'metric-power' },
-      { text: ' \u00B7 covers ' },
-      { text: pctText(r.size.shareOfUseCovered), tone: 'metric-percent' },
-      { text: ' of your use' }
-    ];
-  }
-
-  // 30-year top line as coloured pieces. The year is a time figure and the
-  // amount is a money figure; the words around them stay plain.
-  function thirtyBackParts(r, F) {
-    var p = r.payback;
-    if (r.size.panels > 0 && p.years !== null && p.year !== null && p.years > 0) {
-      return [
-        { text: 'Money back in ' },
-        { text: 'year ' + p.year, tone: 'metric-time' },
-        { text: '.' }
-      ];
-    }
-    return [{ text: thirtyBackLine(r, F) }];
-  }
-
-  function thirtyAheadParts(r, F) {
-    if (r.size.panels === 0) return [];
-    var ahead = r.totals.aheadAfter30;
-    return [
-      { text: 'After ' },
-      { text: '30 years', tone: 'metric-time' },
-      { text: ' you are ' + (ahead >= 0 ? 'ahead by ' : 'behind by ') },
-      { text: F.money(Math.abs(ahead)), tone: 'metric-money' },
-      { text: '.' }
-    ];
-  }
-
-  // Small sentences that sit beside an input. Same words as the plain
-  // versions below, with the figure coloured so it matches its kind.
-  function useUnitsBillParts(amount, F) {
-    return [
-      { text: 'That is about ' },
-      { text: F.money(amount), tone: 'metric-money' },
-      { text: ' a month at your rate.' }
-    ];
-  }
-  function useUnitsBillLine(amount, F) { return textOfParts(useUnitsBillParts(amount, F)); }
-
-  function useBillHelpParts(units, rate, F) {
-    return [
-      { text: 'At ' },
-      { text: F.money(rate, 2), tone: 'metric-money' },
-      { text: ' a unit, this bill is about ' },
-      { text: F.trim(units, 0) + ' units', tone: 'unit-used' },
-      { text: ' used a month.' }
-    ];
-  }
-  function useBillHelp(units, rate, F) { return textOfParts(useBillHelpParts(units, rate, F)); }
-
-  function panelsFitsRoofParts(fit) {
-    return [
-      { text: 'Your free roof space fits about ' },
-      { text: fit + ' ' + plural(fit, 'panel', 'panels'), tone: 'metric-count' },
-      { text: '.' }
-    ];
-  }
-  function panelsFitsRoof(fit) { return textOfParts(panelsFitsRoofParts(fit)); }
-
-  function moneyEstimateParts(amount, F) {
-    return [
-      { text: 'No quote typed yet, so this is an estimate: ' },
-      { text: F.money(amount), tone: 'metric-money' },
-      { text: '. Check this with an installer.' }
-    ];
-  }
-  function moneyEstimateLine(amount, F) { return textOfParts(moneyEstimateParts(amount, F)); }
-
-  function moneyTypedParts(amount, F) {
-    return [
-      { text: 'Using the price you typed: ' },
-      { text: F.money(amount), tone: 'metric-money' },
-      { text: '.' }
-    ];
-  }
-  function moneyTypedLine(amount, F) { return textOfParts(moneyTypedParts(amount, F)); }
-
-  function moneyTypedZeroParts() {
-    return [
-      { text: 'Using the price you typed: ' },
-      { text: '\u20B90', tone: 'metric-money' },
-      { text: '.' }
-    ];
-  }
-
-  function subsidyAutomaticParts(amount, F) {
-    return [
-      { text: 'Automatic amount for this choice: ' },
-      { text: F.money(amount), tone: 'metric-money' },
-      { text: '.' }
-    ];
-  }
-  function subsidyAutomaticLine(amount, F) { return textOfParts(subsidyAutomaticParts(amount, F)); }
-
-  function inverterSuggestedParts(kw) {
-    return [
-      { text: 'Our suggestion for this system: ' },
-      { text: F_kw(kw), tone: 'metric-power' },
-      { text: '.' }
-    ];
-  }
-  function inverterSuggestedLine(kw) { return textOfParts(inverterSuggestedParts(kw)); }
-
-  function inverterOwnParts(kw) {
-    return [
-      { text: 'Your quote says ' },
-      { text: F_kw(kw), tone: 'metric-power' },
-      { text: '; the suggestion above is for this system.' }
-    ];
-  }
-  function inverterOwnLine(kw) { return textOfParts(inverterOwnParts(kw)); }
 
   var en = {
     meta: {
-      title: 'Home solar planner',
-      languageName: 'English'
-    },
-
-    // Short unit words shown beside typed boxes and numbers.
-    units: {
-      units: 'units',
-      panels: 'panels',
-      year: 'year',
-      yearShort: 'yr'
+      lang: 'en',
+      name: 'English',
+      short: 'EN',
+      appName: 'Solar Planner',
+      direction: 'ltr'
     },
 
     a11y: {
-      skip: 'Skip to the plan',
+      less: 'Less',
+      more: 'More',
       close: 'Close',
-      open: 'Open',
-      minus: 'One less',
-      plus: 'One more',
-      themeToDark: 'Switch to dark mode',
-      themeToLight: 'Switch to light mode',
-      sectionToggle: 'Show or hide this section'
+      skip: 'Skip to the plan',
+      lessUse: 'Less monthly use',
+      moreUse: 'More monthly use',
+      lessRate: 'Less rate per unit',
+      moreRate: 'More rate per unit',
+      lessExport: 'Less rate for units sent to grid',
+      moreExport: 'More rate for units sent to grid',
+      lessPanels: 'Fewer panels',
+      morePanels: 'More panels',
+      lessWatts: 'Lower watts for each panel',
+      moreWatts: 'Higher watts for each panel',
+      lessCost: 'Lower total cost',
+      moreCost: 'Higher total cost',
+      lessSubsidy: 'Lower subsidy',
+      moreSubsidy: 'Higher subsidy',
+      lessRoof: 'Less roof space',
+      moreRoof: 'More roof space',
+      lessLoad: 'Less approved load',
+      moreLoad: 'More approved load',
+      lessInverter: 'Smaller inverter',
+      moreInverter: 'Bigger inverter',
+      lessSun: 'Fewer sun hours',
+      moreSun: 'More sun hours',
+      lessEff: 'Lower efficiency',
+      moreEff: 'Higher efficiency',
+      lessRise: 'Less price rise',
+      moreRise: 'More price rise',
+      lessPlanYear: 'Earlier plan year',
+      morePlanYear: 'Later plan year',
+      lessFirstLoss: 'Less ageing in the first year',
+      moreFirstLoss: 'More ageing in the first year',
+      lessYearlyLoss: 'Less ageing after the first year',
+      moreYearlyLoss: 'More ageing after the first year',
+      lessCare: 'Less yearly care cost',
+      moreCare: 'More yearly care cost'
     },
 
-    app: {
-      brand: 'Home solar planner',
-      tagline: 'A calm way to see what rooftop solar means for your home.',
-      savedOnDevice: 'Saved on this device only. Nothing is sent anywhere.',
-      notSaved: 'This browser is not saving changes. Your plan still works on this page.',
-      restoreNote: 'This plan was opened from a shared link. Change anything to make it your own.',
-      rulesLine: function (date) { return 'Rates and rules last checked: ' + date; },
-      rulesLink: 'Check the official portal',
-      estimateTag: 'estimate',
-      checkThis: 'check this',
-      blankBattery: 'Battery price not added',
-      resetAll: 'Start over',
-      resetConfirm: 'Clear this plan and go back to the starting numbers?',
-      resetDone: 'Plan cleared.'
+    mini: {
+      once: ' once',
+      saveShort: 'save ',
+      perMonth: '/mo',
+      backIn: 'back in ',
+      yearsShort: ' yrs'
     },
 
-    pinned: {
-      ariaLabel: 'Your answer',
-      headlineParts: pinnedHeadlineParts,
-      headline: function (r) {
-        return textOfParts(pinnedHeadlineParts(r));
+    info: {
+      exportCredit: {
+        title: 'Rate for units you send to the grid',
+        text: 'When your panels make more units than you use, the extra units go to the grid. You get this rate for each extra unit. It is often lower than the rate you pay.'
       },
-      savingLabel: 'Saving a year',
-      payLabel: 'You pay',
-      paybackLabel: 'Money back in',
-      paybackNone: 'Not in 30 yrs',
-      paybackNow: 'Right away',
-      seeWhy: 'Tap any answer to see why',
-      jump: {
-        use: 'Use',
-        panels: 'Panels',
-        money: 'Money',
-        thirty: '30 years'
+      subsidy: {
+        title: 'Your subsidy',
+        text: 'A subsidy is money the government gives towards the cost, so you pay less. Type the amount written on your quote or on the portal. We do not guess it. Leave the box empty and we show the price before subsidy.'
       },
-      estimateNote: 'Includes estimate',
-      creditNote: 'Includes settlement credit',
-      batteryMissingNote: 'Battery price not added',
-      estimateAndBatteryNote: 'Estimate \u00B7 battery not added',
-      paybackValue: function (years, F) { return F.trim(years, 1) + ' ' + plural(years, 'year'); }
+      roofSpace: {
+        title: 'Roof space you can use',
+        text: 'The free roof area where panels can go, in square metres. Each panel needs its watts ÷ 100 square metres. Leave it empty if you are not sure. We then do not check the roof size.'
+      },
+      approvedLoad: {
+        title: 'Approved load',
+        text: 'The electricity load your meter is approved for, in kW. It is written on your electricity bill as sanctioned load. A solar system bigger than this needs approval. Leave it empty if you are not sure.'
+      },
+      inverter: {
+        title: 'Inverter size',
+        text: 'The inverter changes the power from the panels into the power your home uses. It is usually sized a little under the panels. We show the usual size for your panels. If your quote names a different size, type it here to keep it with your plan. It does not change your bill or saving in this rough plan.'
+      },
+      sunHours: {
+        title: 'Sun hours a day',
+        text: 'The number of hours in a day when the sun is strong enough to make good power. Five is a common average for most of India. Shade or a cloudy place means fewer hours.'
+      },
+      efficiencyPct: {
+        title: 'Panel efficiency',
+        text: 'How much of the sun’s energy a panel turns into electricity. Better panels are a little more efficient. 77% here is a real-world working value, not the label on the box.'
+      },
+      priceRisePct: {
+        title: 'Price rise a year',
+        text: 'How much your electricity rate goes up each year. 3% means a ₹6 rate becomes about ₹6.18 in year 2. This changes how much you save in later years.'
+      },
+      planYear: {
+        title: 'Plan year',
+        text: 'The year whose use we aim to cover with the panels. Panels make a little less each year, and people often use a little more. Year 10 is a safe choice.'
+      },
+      ageing: {
+        title: 'Panel ageing',
+        text: 'Panels make a little less power as they get older. In year 1 they often drop about 2%. After that they drop about 0.5% a year. So a panel that made 100 units makes about 98 in year 1 and about 97.5 in year 2.'
+      },
+      careCost: {
+        title: 'Yearly care cost',
+        text: 'Cleaning, safety checks and small repairs. It is off at first. Turn it on to take this amount off your saving every year.'
+      },
+      unitsSwitch: {
+        title: 'Units or rupees',
+        text: 'Type your monthly use as units, or as the rupee amount of your bill. Swipe the word next to the box sideways to switch, or tap it. Both ways show the same plan. Nothing you typed is lost.'
+      },
+      totalCost: {
+        title: 'Total cost',
+        text: 'The full price of the system before subsidy, as written on your quote. Leave the box empty and we show a rough estimate. The estimate is marked “estimate”. Type the real price to make it exact.'
+      }
     },
 
-    explain: {
-      titles: {
-        size: 'Why this size',
-        saving: 'Why this yearly saving',
+    topbar: {
+      language: 'Language',
+      toDark: 'Switch to dark mode',
+      toLight: 'Switch to light mode',
+      home: 'Solar Planner — back to the top'
+    },
+
+    langMenu: {
+      title: 'Language',
+      english: 'English',
+      hindi: 'हिंदी',
+      gujarati: 'ગુજરાતી',
+      soon: 'Soon',
+      current: 'Showing',
+      note: 'Hindi and Gujarati are coming in a later update.'
+    },
+
+    tabs: {
+      label: 'Main menu',
+      system: 'My system',
+      compare: 'Compare',
+      years: '30 years',
+      learn: 'Learn'
+    },
+
+    hero: {
+      kicker: 'Your plan',
+      payBefore: 'You pay ',
+      payAfter: ' once.',
+      noteBeforeSubsidy: 'before subsidy',
+      noteEstimate: 'estimate',
+      noteCovered: 'your subsidy covers the cost',
+      noteSep: ' · ',
+      saveBefore: 'You save about ',
+      saveAfter: ' a month.',
+      loseBefore: 'You lose about ',
+      loseAfter: ' a month.',
+      saveNone: 'You save nothing a month.',
+      backBefore: 'You get your money back in about ',
+      backYearOne: ' year',
+      backYearMany: ' years',
+      backAfter: '.',
+      backRightAway: 'You get your money back right away.',
+      backNever: 'You do not get your money back in 30 years.',
+      emptyBig: 'Add panels to see your plan.',
+      emptySmall: 'Use + in Number of panels to start.',
+      specTimes: ' × ',
+      specWatts: ' W',
+      specDot: ' · ',
+      whyAria: {
         pay: 'Why you pay this',
-        payback: 'How payback works',
-        bill: 'Bill now and with solar'
+        save: 'Why you save this a month',
+        back: 'Why your money comes back then',
+        spec: 'Why this size'
       },
-      size: function (r, F) {
-        if (r.size.panels === 0) {
-          if (r.size.noRoofSpace) {
-            return 'Your free roof space fits no full panel. A ' + r.inputs.panelWatts +
-              ' W panel needs about ' + F.trim(r.inputs.panelWatts / 100, 1) +
-              ' m\u00B2. Try a larger free roof area, or leave it blank if you are not sure.';
-          }
-          if (r.inputs.monthlyUnits > 0) {
-            return 'This plan has 0 panels. Raise the panel count or tap "Suggest count for me".';
-          }
-          return 'Add how many units you use in a month, or pick your appliances, and a panel count will be suggested here.';
-        }
+      pinnedAria: 'Back to your plan at the top'
+    },
 
-        var panelKw = r.inputs.panelWatts / 1000;
-        var perPanel = panelKw * r.inputs.sunHours * 30 * (r.inputs.efficiencyPct / 100) *
-          ageingFactorOne(r);
-        var perPanelRounded = perPanel >= 10 ? Math.round(perPanel) : Math.round(perPanel * 10) / 10;
-        var today = r.inputs.monthlyUnits > 0 ? Math.ceil(r.inputs.monthlyUnits / perPanel - 1e-9) : 0;
-        var text = 'You use ' + F.trim(r.inputs.monthlyUnits, 1) + ' units a month. One ' +
-          r.inputs.panelWatts + ' W panel makes about ' + F.trim(perPanelRounded, 1) +
-          ' units a month in its first year. ';
+    home: {
+      title: 'Your home',
+      kicker: 'Updates live',
+      monthlyUse: 'Monthly use',
+      unitsWord: 'units',
+      rupeesWord: '₹',
+      switchAriaUnits: 'Showing units. Switch to rupees',
+      switchAriaRupees: 'Showing rupees. Switch to units',
+      switchHintUnits: 'Swipe the word “units” sideways to switch to ₹ — or tap it.',
+      switchHintRupees: 'Swipe the word “₹” sideways to switch to units — or tap it.',
+      dontKnow: 'Don’t know your units?',
+      applianceLink: 'Work it out from your appliances',
+      rate: 'You pay per unit',
+      exportRate: 'You get per unit sent to grid',
+      panels: 'Number of panels',
+      suggested: 'suggested',
+      useSuggested: 'Use suggested',
+      watts: 'Watts of each panel',
+      totalCost: 'Total cost',
+      estimateTag: 'estimate',
+      costPlaceholder: 'Cost?',
+      subsidy: 'Your subsidy',
+      subsidyPlaceholder: 'None',
+      costHint: 'Leave the cost empty for a rough estimate. Leave the subsidy empty to see the price before subsidy.',
+      fineTitle: 'Fine-tune',
+      fineSub: 'Roof space, sun hours, price rise, care cost and more',
+      fineToggleAria: 'Show or hide fine-tune numbers',
+      roof: 'Roof space you can use',
+      roofPlaceholder: 'No limit',
+      load: 'Approved load',
+      loadPlaceholder: 'Not sure',
+      inverter: 'Inverter size',
+      sun: 'Sun hours a day',
+      efficiency: 'Panel efficiency',
+      priceRise: 'Price rise a year',
+      planYear: 'Plan year',
+      firstLoss: 'Panel ageing in year 1',
+      yearlyLoss: 'Panel ageing after year 1',
+      ageingHint: 'How much the panels slow down each year. ',
+      careTitle: 'Yearly care cost',
+      careSub: 'Cleaning, checks and small repairs',
+      careSwitchAria: 'Add a yearly care cost',
+      notesTitle: 'Notes from the quote',
+      notesPlaceholder: 'For example: 25-year panel warranty, 5-year inverter warranty',
+      notesHint: 'Notes never change any number.',
+      costPlaceholder: 'Cost?',
+      subsidyPlaceholder: 'None',
+      roofPlaceholder: 'No limit',
+      loadPlaceholder: 'Not sure',
+      careOff: 'off',
+      careOn: 'on',
+      careHintOff: 'Off — no care cost is taken off your saving.',
+      careHintOn: 'On — this amount is taken off your saving every year.',
+      suffix: {
+        rupees: '₹',
+        m2: 'm²',
+        kw: 'kW',
+        hours: 'h',
+        pct: '%',
+        watts: 'W'
+      }
+    },
 
-        if (r.inputs.monthlyUnits === 0) {
-          text = 'With no electricity use entered, the suggested count is 0. Add your use to get a panel count. ';
-        } else if (today === r.size.panelsNeeded) {
-          text += today + ' ' + plural(today, 'panel', 'panels') + ' would just cover your use today. ';
-        } else {
-          text += today + ' ' + plural(today, 'panel', 'panels') + ' would just cover your use today. ' +
-            r.size.panelsNeeded + ' keeps you covered as panels get older';
-          text += r.inputs.planYear > 1
-            ? ' (planning for year ' + r.inputs.planYear + '). '
-            : ' (planning for year 1). ';
-        }
+    month: {
+      title: 'Each month',
+      kicker: 'Year 1',
+      nowTag: 'Now',
+      solarTag: 'With solar',
+      nowUnits: ' units used × ',
+      equals: ' = ',
+      bill: ' bill',
+      openParen: '(',
+      usedWord: ' used ',
+      minusOp: ' − ',
+      madeWord: ' made) × ',
+      noteNormal: 'If you use more than you make, your normal rate is used.',
+      noteMinus: 'A minus bill means money comes back to you.',
+      whyAria: 'See why the bills are like this',
+      nowMid: 'units used ×',
+      eqMid: '=',
+      billWord: 'bill',
+      used: 'used',
+      made: 'made'
+    },
 
-        if (r.size.panels !== r.size.panelsNeeded) {
-          text += 'You chose ' + r.size.panels + ' ' + plural(r.size.panels, 'panel', 'panels') +
-            ' instead of the suggested ' + r.size.panelsNeeded + '. ';
-        } else if (r.size.roofCapped && r.size.roofLimitPanels !== null) {
-          text += 'That is as many as fit on your free roof. ';
-        } else {
-          text += 'Your plan uses ' + r.size.panels + ' ' + plural(r.size.panels, 'panel', 'panels') + '. ';
-        }
-        return text.trim();
+    year: {
+      title: 'Each year',
+      kicker: '(first year)',
+      retText: 'a year back on your money',
+      tapHint: 'Every figure uses your own numbers.',
+      usedLabel: 'Units used',
+      madeLabel: 'Units made',
+      unitWord: 'units',
+      saveLabel: 'You save',
+      loseLabel: 'You lose',
+      returnSub: 'a year back on your money',
+      seeMore: 'See more',
+      seeHint: 'Tap any answer to see why',
+      size: 'Size',
+      roof: 'Roof space',
+      share: 'Solar covers',
+      inverter: 'Inverter size',
+      thirty: '30-year saving',
+      whyAria: {
+        used: 'Why this many units used',
+        made: 'Why this many units made',
+        save: 'Why you save this much',
+        size: 'Why this size',
+        roof: 'Why this roof space',
+        share: 'Why solar covers this much',
+        inverter: 'Why this inverter size',
+        thirty: 'Why this 30-year saving'
+      }
+    },
+
+    years: {
+      kicker: '30 years',
+      title: 'Money left after paying',
+      subLine: function (r, f) {
+        return f.money(r.totals.totalSaved30) + ' total savings \u2212 ' +
+          f.money(r.cost.netCost) + ' you paid = ' + f.money(r.totals.aheadAfter30);
       },
-      saving: function (r, F) {
-        var y1 = r.years[0];
-        if (r.size.panels === 0) {
-          return r.inputs.monthlyUnits > 0
-            ? 'With no panels there is no solar saving yet. Raise the panel count to see a saving.'
-            : 'Add your electricity use first, then your yearly saving will appear here.';
-        }
-
-        if (r.inputs.connection === 'offgrid') {
-          var own = 'You use ' + F.num(y1.unitsUsed) + ' units a year. Your panels make ' +
-            F.num(y1.unitsMade) + ' units in year 1, and your home uses ' +
-            F.num(y1.unitsFromSolar) + ' of them. You save ' +
-            F.trim(y1.unitsFromSolar, 0) + ' units \u00D7 ' + F.money(r.inputs.rate, 2) +
-            ' = ' + F.money(y1.savingBeforeCare) + '.';
-          if (y1.careCost > 0) {
-            own += ' After ' + F.money(y1.careCost) + ' a year for care, you save ' + F.money(y1.saving) + '.';
-          }
-          if (y1.unitsMade > y1.unitsFromSolar) {
-            own += ' Extra units are not paid for without a grid connection.';
-          }
-          return own;
-        }
-
-        var text = 'Your electricity bill is ' + F.money(y1.billWithoutSolar) + ' a year now. ';
-        if (y1.billWithSolar < 0) {
-          text += 'With solar it becomes ' + F.money(y1.billWithSolar) +
-            ' a year: a credit you receive at the yearly settlement. ';
-        } else if (y1.billWithSolar === 0) {
-          text += 'With solar it becomes \u20B90 a year. ';
-        } else {
-          text += 'With solar it becomes ' + F.money(y1.billWithSolar) + ' a year. ';
-        }
-        if (y1.careCost > 0) {
-          text += 'After ' + F.money(y1.careCost) + ' a year for care, ';
-        }
-        text += 'So you save ' + F.money(y1.saving) + ' in year 1.';
-        if (y1.exportCreditAmount > 0) {
-          text += ' Extra units sent to the grid are paid at ' + F.money(r.inputs.exportCredit, 2) +
-            ' a unit at the yearly settlement.';
-        }
-        return text;
-      },
-      pay: function (r, F) {
-        var c = r.cost;
-        var text = '';
-        if (c.isEstimate && r.size.panels > 0) {
-          text += 'You have not typed a quote, so the installation price is an estimate of ' +
-            F.money(c.systemPrice) + '. You can replace it with your own quote in Money. ';
-        } else if (r.size.panels === 0 && c.isEstimate) {
-          text += 'There are no panels, so there is no installation price yet. ';
-        } else {
-          text += 'The total installation price you typed is ' + F.money(c.systemPrice) + '. ';
-        }
-
-        if (r.battery) {
-          if (c.batteryPriceMissing) {
-            text += 'The battery price is not added yet, so it is left out of what you pay. ';
-          } else {
-            text += 'The battery adds ' + F.money(c.batteryPrice) + '. ';
-          }
-        }
-
-        if (c.isSubsidyOverride) {
-          text += c.subsidy > 0
-            ? 'The subsidy you typed in yourself is ' + F.money(c.subsidy) + ', so '
-            : 'You typed in no subsidy, so ';
-        } else if (c.subsidy > 0) {
-          text += 'The subsidy is ' + F.money(c.subsidy) + ', so ';
-        } else if (r.inputs.connection === 'hybrid' && r.size.panels > 0) {
-          text += 'Battery systems are not counted for the subsidy here, so ';
-        } else if (r.inputs.connection === 'offgrid' && r.size.panels > 0) {
-          text += 'There is no subsidy without a grid connection, so ';
-        } else {
-          text += 'With no subsidy, ';
-        }
-        text += 'you ' + (c.isEstimate ? 'pay about ' : 'pay ') + F.money(c.netCost) + '.';
-        return text;
-      },
-      payback: function (r, F) {
+      backNote: function (r, f) {
         var p = r.payback;
-        if (r.size.panels === 0) {
-          return 'There are no panels in this plan yet, so there is no cost to get back.';
-        }
-        if (p.years === 0) {
-          return 'Your price and subsidy leave nothing to pay back, so you are ahead from day one.';
-        }
-        if (p.years === null) {
-          return 'You pay ' + F.money(r.cost.netCost) + '. With the yearly savings in this plan, that money is not fully back within 30 years.';
-        }
-        return 'You pay ' + F.money(r.cost.netCost) + '. Adding up each year\u2019s saving, you get that back in about ' +
-          F.trim(p.years, 1) + ' ' + plural(p.years, 'year') + '. After that, the savings are ahead.';
+        if (r.size.panels === 0) return 'Add panels to see your 30 years.';
+        if (p.year === null) return 'You do not get your money back in 30 years.';
+        if (p.year === 0 || p.years === 0) return 'You get your money back right away.';
+        var whole = Math.max(1, Math.round(p.years));
+        return 'You get your money back in year ' + p.year + ' (about ' + whole +
+          (whole === 1 ? ' year' : ' years') + ').';
       },
-      bill: function (r, F) {
-        var m = r.monthly;
-        if (r.inputs.connection === 'offgrid') {
-          return 'There is no power company bill without a grid connection. Your home uses about ' +
-            F.trim(m.unitsUsed, 0) + ' units a month; your panels make about ' +
-            F.trim(m.unitsMade, 0) + ' units a month in year 1.';
-        }
-        var text = 'Your bill now is ' + F.money(m.billWithoutSolar) + ' a month. ';
-        if (m.billWithSolar < 0) {
-          text += 'With solar it is ' + F.money(m.billWithSolar, 2) +
-            ' a month: the average share of the credit you receive at the yearly settlement.';
-        } else if (m.billWithSolar === 0) {
-          text += 'With solar it is \u20B90 a month.';
-        } else {
-          text += 'With solar it is ' + F.money(m.billWithSolar) + ' a month.';
-        }
-        if (m.careCost > 0) {
-          text += ' Yearly care cost of ' + F.money(m.careCost) + ' a month is already taken off the monthly saving.';
-        }
-        return text;
-      }
-    },
-
-    picture: {
-      title: 'A day of sun',
-      made: 'Solar makes',
-      used: 'Your home uses',
-      toGrid: 'Goes to grid',
-      fromGrid: 'From grid',
-      caption: function (r, F) {
-        var made = r.monthly.unitsMade / 30;
-        var used = r.monthly.unitsUsed / 30;
-        var sent = Math.max(made - used, 0);
-        var bought = Math.max(used - made, 0);
-        if (r.size.panels === 0) return 'Add panels to see a day of sunshine at work.';
-        if (r.inputs.connection === 'offgrid') {
-          return made >= used
-            ? 'Each day your panels make about ' + F.trim(made, 1) + ' units and your home uses about ' +
-              F.trim(used, 1) + '. The extra is not paid for without a grid connection.'
-            : 'Each day your home uses about ' + F.trim(used, 1) + ' units and your panels make about ' +
-              F.trim(made, 1) + '. The rest is not covered in this plan.';
-        }
-        if (sent > 0) {
-          return 'Each day your panels make about ' + F.trim(made, 1) + ' units and your home uses about ' +
-            F.trim(used, 1) + '. About ' + F.trim(sent, 1) +
-            ' extra units go to the grid and earn credit at the yearly settlement.';
-        }
-        return 'Each day your panels make about ' + F.trim(made, 1) + ' units and your home uses about ' +
-          F.trim(used, 1) + '. You still buy about ' + F.trim(bought, 1) + ' units a day from the grid.';
-      }
-    },
-
-    sections: {
-      use: {
-        title: 'Electricity use',
-        hint: 'How much power your home uses',
-        modeLabel: 'How do you want to enter your use?',
-        modes: { units: 'Units', rupees: 'Rupee bill', appliances: 'Appliances' },
-        unitsLabel: 'Units used a month',
-        unitsHelp: 'Find the units used on your electricity bill.',
-        unitsBillLine: useUnitsBillLine,
-        unitsBillLineParts: useUnitsBillParts,
-        customFallback: 'Custom item',
-        allAdded: 'All the extra items are in your list above.',
-        billLabel: 'Monthly electricity bill (\u20B9)',
-        billHelp: useBillHelp,
-        billHelpParts: useBillHelpParts,
-        billEmptyHelp: 'Type a bill amount. Units are worked out from your rate in Money.',
-        appliancesIntro: 'Start from the list below. Change the count, watts or hours for anything that is not right for your home.',
-        quickAddTitle: 'Add more',
-        customTitle: 'Add something else',
-        customName: 'Name',
-        customNamePlaceholder: 'For example: water motor',
-        addCustom: 'Add item',
-        customNameMissing: 'Give the item a name first.',
-        resetList: 'Reset list',
-        remove: 'Remove',
-        count: 'How many',
-        watts: 'Watts (W)',
-        hours: 'Hours a day',
-        totalsTitle: 'Your appliances add up to',
-        totalPower: 'Total power if all run together',
-        totalDay: 'Units used a day',
-        totalMonth: 'Units used a month',
-        totalsHelp: 'Units used a month fill your electricity use. Totals sit here, after the inputs.',
-        usagePower: 'Power',
-        usageDay: 'Units used a day',
-        usageMonth: 'Units used a month',
-        usagePowerValue: function (kw, F) { return F.trim(kw, 2) + ' kW'; },
-        usageDayValue: function (units, F) { return F.trim(units, 2) + ' units'; },
-        usageMonthValue: function (units, F) { return F.trim(units, 2) + ' units'; },
-        emptyList: 'No appliances in the list. Add one below or reset the list.'
+      chartTitle: 'Your money, year by year',
+      chartKicker: 'You stand',
+      chartCap: 'The line shows the money you stand at after paying for your panels. Below \u20B90 means your money is not back yet.',
+      inspectHint: 'Tap a point on the chart or use the arrow keys to see the year and the money.',
+      inspectLine: function (year, value, f) {
+        if (!f || typeof f.money !== 'function') return '';
+        var name = year === 0 ? 'Start' : 'Year ' + year;
+        return name + ' \u00B7 ' + f.money(value);
       },
-
-      panels: {
-        title: 'Panels',
-        hint: 'Count, watts and efficiency',
-        countLabel: 'Number of panels',
-        countHelpAuto: function (n) { return 'Suggested for you: ' + n + '. This count fills the box automatically.'; },
-        countHelpManual: function (n) { return 'Your own count. The suggested count is ' + n + '.'; },
-        suggest: 'Suggest count for me',
-        usingSuggested: 'Using the suggested count',
-        wattsLabel: 'Watts per panel (W)',
-        wattsHelp: 'Most new home panels are 540 to 580 W. Leave it if you are not sure.',
-        efficiencyLabel: 'Efficiency (%)',
-        efficiencyHelp: 'How well the panels turn sunlight into power. If you are not sure, leave it as it is.',
-        quickPickLabel: 'Quick picks',
-        quickPickMore: '82% \u00B7 more output',
-        quickPickLess: '70% \u00B7 less output',
-        summaryTitle: 'These panels give you',
-        systemSize: 'System size',
-        roofNeeded: 'Roof space needed',
-        yearOne: 'Units made a month in year 1',
-        coverUse: 'Share of your use covered',
-        fitsRoof: panelsFitsRoof,
-        fitsRoofParts: panelsFitsRoofParts,
-        yr: 'yr'
+      inspectSay: function (year, value, f) {
+        if (!f || typeof f.money !== 'function') return '';
+        if (year === 0) return 'Start: you stand at ' + f.money(value) + ' after paying for your panels.';
+        return 'Year ' + year + ': you stand at ' + f.money(value) + '.';
       },
-
-      connection: {
-        title: 'Grid connection and power cuts',
-        hint: 'Roof space, approved load and battery choice',
-        stateLabel: 'State (optional)',
-        stateHelp: 'Kept for your summary only. It does not change the numbers here; power company rules can differ.',
-        roofLabel: 'Free roof space (m\u00B2, optional)',
-        roofHelp: function (m2) { return 'Leave blank if you are not sure. Each panel needs about ' + m2 + ' m\u00B2 of roof.'; },
-        loadLabel: 'Approved load on your bill (kW, optional)',
-        loadHelp: 'Find it on your electricity bill. Leave blank if you do not know it.',
-        connectionLabel: 'How is your home connected?',
-        choices: {
-          grid: {
-            label: 'Grid connected, no battery',
-            short: 'Stops in a power cut',
-            help: 'Your panels run your home in the day and send extra units to the grid. Nothing keeps running in a power cut.'
-          },
-          hybrid: {
-            label: 'Grid connected, with battery',
-            short: 'Chosen things keep running',
-            help: 'Your home stays connected to the grid, and a battery keeps chosen lights, fans or a router running in a power cut.'
-          },
-          offgrid: {
-            label: 'No grid connection, battery only',
-            short: 'Runs on solar and battery',
-            help: 'Your home runs only on solar and battery. There is no power company bill, and no subsidy for this choice.'
-          }
-        },
-        batteryTitle: 'Battery for power cuts',
-        backupWatts: 'Watts to run in a power cut',
-        backupWattsHelp: 'Add up the things you want to keep running. For example, a few lights, fans and a router.',
-        backupHours: 'Hours you want them to run',
-        batteryType: 'Battery type',
-        typeLithium: 'Lithium',
-        typeLead: 'Lead-acid',
-        typeHelp: 'Lithium costs more and lasts longer. Lead-acid costs less and needs more space.',
-        batteryPrice: 'Battery price (\u20B9)',
-        batteryPriceHelp: 'Type the battery price if you have one. It is added to what you pay, separate from the panels.',
-        batteryPricePlaceholder: 'Not added yet',
-        batteryMissing: 'Battery price not added, so it is left out of what you pay.',
-        totalsTitle: 'This battery needs about',
-        capacity: 'Battery size',
-        ah: 'At 48 V, about',
-        backupSummary: 'Backup for',
-        backupSummaryValue: function (watts, hours) { return watts + ' W for ' + F_hours(hours); },
-        backupSummaryParts: function (watts, hours, F) {
-          return [
-            { text: F.trim(watts, 0) + ' W', tone: 'metric-power' },
-            { text: ' for ' },
-            { text: F.trim(hours, 1) + ' ' + plural(hours, 'hour'), tone: 'metric-time' }
-          ];
-        },
-        savingNote: 'For now this battery only keeps chosen things running in a power cut. It does not change your yearly saving.'
+      legendMoney: 'Money you stand with',
+      legendBack: 'Money back year',
+      flagText: 'Money back',
+      chartAria: function (r, f) {
+        var p = r.payback;
+        var tail;
+        if (r.size.panels === 0) tail = 'Add panels to see your 30 years.';
+        else if (p.year === null) tail = 'You do not get your money back in 30 years.';
+        else if (p.year === 0 || p.years === 0) tail = 'You get your money back right away.';
+        else tail = 'Your money comes back in year ' + p.year + '.';
+        return 'Chart of your money over 30 years. ' + tail +
+          ' After 30 years you stand at ' + f.money(r.totals.aheadAfter30) + '.' +
+          ' Tap a point on the chart or use the arrow keys to read any year.';
       },
-
-      money: {
-        title: 'Money',
-        hint: 'Rate, price, subsidy, export credit and price rise',
-        rateLabel: 'Electricity rate (\u20B9 per unit)',
-        rateHelp: 'Find it on your bill: total bill \u00F7 units used.',
-        priceLabel: 'Total installation price (\u20B9)',
-        priceHelp: 'Type the total price from your quote. Leave it blank to see an estimate.',
-        pricePlaceholder: 'Type your quote',
-        estimateLine: moneyEstimateLine,
-        estimateLineParts: moneyEstimateParts,
-        estimateShort: 'Estimate',
-        typedLine: moneyTypedLine,
-        typedLineParts: moneyTypedParts,
-        typedZero: 'Using the price you typed: \u20B90.',
-        typedZeroParts: moneyTypedZeroParts,
-        subsidyTitle: 'Subsidy',
-        subsidyValue: function (amount, F) { return F.money(amount) + ' off your price'; },
-        subsidyNone: '\u20B90 for this choice',
-        subsidyHelpGeneral: function (kw, F) {
-          return 'For a grid-connected home without a battery, the subsidy is ' +
-            F.money(30000) + ' for each of the first 2 kW and ' + F.money(18000) +
-            ' for the third kW, in proportion to the size. The most it can be is ' + F.money(78000) + '.';
-        },
-        subsidyHelpSpecial: function (F) {
-          return 'In a notified special-category area, the subsidy is ' + F.money(33000) +
-            ' for each of the first 2 kW and ' + F.money(19800) +
-            ' for the third kW. The most it can be is ' + F.money(85800) + '.';
-        },
-        subsidyHelpHybrid: 'This planner does not count the subsidy for a grid-connected home with a battery.',
-        subsidyHelpOffgrid: 'A home with no grid connection does not get this subsidy.',
-        subsidyAmountLabel: 'Your own subsidy amount (\u20B9)',
-        subsidyAmountOptional: 'optional',
-        subsidyAmountPlaceholder: 'Automatic',
-        subsidyAmountHelp: 'Leave blank to use the automatic central subsidy. If your state or another scheme adds more, add both and type the total here.',
-        subsidyAmountTyped: 'You typed this subsidy amount yourself. It replaces the automatic amount.',
-        subsidyAutomaticLine: subsidyAutomaticLine,
-        subsidyAutomaticLineParts: subsidyAutomaticParts,
-        subsidyUseAutomatic: 'Use the automatic amount',
-        specialLabel: 'My home is in a special-category area',
-        specialHelp: 'Check this on the official list before relying on the higher amount.',
-        notices: {
-          conditions: 'Needs made-in-India (DCR) panels and a registered installer. The subsidy is paid after installation.',
-          paused: 'New applications may be paused. Check the official portal before paying anyone.',
-          hybrid: 'Battery systems: ask your power company to confirm what subsidy applies to you. New applications may be paused, so check before paying anyone.',
-          specialList: 'Special-category areas are listed on the official portal. Confirm your area there.',
-          override: 'You typed this amount yourself. Check it with your installer or power company before relying on it.'
-        },
-        exportLabel: 'Export credit (\u20B9 per unit)',
-        exportHelp: 'What the power company pays for extra units you send to the grid, at the yearly settlement. It is much lower than the rate you pay, and it varies by state and power company. Find it on your bill or ask your installer.',
-        priceRiseLabel: 'Electricity price rise a year (%)',
-        priceRiseHelp: 'How much you expect the power company rate to rise each year. The main slider for this is in 30 years.',
-        quoteTitle: 'Quote details (optional)',
-        quoteHint: 'Kept for your summary; these do not change the answers',
-        panelMake: 'Panel make',
-        panelMakePlaceholder: 'For example: Waaree',
-        inverterMake: 'Inverter make',
-        inverterMakePlaceholder: 'For example: Growatt',
-        inverterKw: 'Inverter size on the quote (kW)',
-        inverterSuggested: inverterSuggestedLine,
-        inverterSuggestedParts: inverterSuggestedParts,
-        inverterThreePhase: 'Above 5 kW, ask your installer about a three-phase connection.',
-        warrantyYears: 'Warranty (years)',
-        warrantyHelp: 'Ask what the warranty covers: panels, inverter, battery and installation work.'
+      celebrate: function (r, f) {
+        var p = r.payback;
+        if (r.size.panels === 0 || p.year === null) return '';
+        if (p.year === 0 || p.years === 0) return 'Money back right away!';
+        return 'Money back in year ' + p.year + '!';
       },
-
-      fineTune: {
-        title: 'Fine-tune',
-        hint: 'Care cost and expert settings',
-        careTitle: 'Yearly care cost',
-        careToggle: 'Set money aside for yearly care',
-        careAmount: 'Care cost a year (\u20B9)',
-        careHelp: 'Cleaning, checking and small repairs. It is taken off each year\u2019s saving.',
-        sunLabel: 'Strong sun hours a day',
-        sunHelp: 'The number of hours the sun is strong enough to make good power. Five is a common starting point.',
-        firstLossLabel: 'First-year loss (%)',
-        firstLossHelp: 'Output is a little lower in the first year as panels settle in.',
-        afterLossLabel: 'Loss after the first year (% a year)',
-        afterLossHelp: 'How much output drops each year as panels get older. The panel ageing slider in 30 years changes this same number.',
-        planYearLabel: 'Plan for use in year',
-        planYearHelp: 'The panel count is sized to cover your use in this year. Planning ahead adds panels for future use.',
-        expertTitle: 'Expert settings'
+      slidersTitle: 'What if?',
+      slidersKicker: 'Drag to see',
+      slidersHint: 'These two numbers change over the 30 years. Drag a slider or use the arrow keys to see what happens.',
+      rangeLow: '0%',
+      priceRise: 'Electricity price rise a year',
+      ageing: 'Panel ageing each year',
+      priceRiseHelp: 'This is how fast the rate you pay goes up each year in the plan.',
+      ageingHelp: function (r, f) {
+        return 'Panels make a little less each year. Year 1 loses ' +
+          f.trim(r.inputs.firstYearLossPct, 1) + '%, then ' +
+          f.trim(r.inputs.yearlyLossPct, 2) + '% a year after that.';
       },
-
-      thirty: {
-        title: '30 years',
-        hint: 'Money back, what you are ahead by, and the full table',
-        backLine: thirtyBackLine,
-        aheadLine: thirtyAheadLine,
-        backParts: thirtyBackParts,
-        aheadParts: thirtyAheadParts,
-        paybackNote: thirtyPaybackNote,
-        paybackNoteParts: thirtyPaybackNoteParts,
-        headline: function (r, F) {
-          var ahead = thirtyAheadLine(r, F);
-          return thirtyBackLine(r, F) + (ahead ? ' ' + ahead : '');
-        },
-        chartTitle: 'Money so far',
-        chartLegendBehind: 'Still to get back',
-        chartLegendAhead: 'Ahead',
-        chartHint: 'Tap a year, or drag across the chart, to see its numbers. Use zoom in to look closely at a few years.',
-        chartAria: function (r, F, from, to) {
-          var start = from || 1;
-          var end = to || 30;
-          var first = r.years[start - 1] || r.years[0];
-          var last = r.years[end - 1] || r.years[r.years.length - 1];
-          if (start === 1 && end === 30) {
-            return 'Money so far over 30 years. Year 1: ' +
-              thirtyMoneySoFar(first.cumulativeNet, F).toLowerCase() + '. Year 30: ' +
-              thirtyMoneySoFar(last.cumulativeNet, F).toLowerCase() + '.';
-          }
-          return 'Money so far, years ' + start + ' to ' + end + '. Year ' + start + ': ' +
-            thirtyMoneySoFar(first.cumulativeNet, F).toLowerCase() + '. Year ' + end + ': ' +
-            thirtyMoneySoFar(last.cumulativeNet, F).toLowerCase() + '.';
-        },
-        zoomLabel: 'Chart zoom',
-        zoomIn: 'Zoom in',
-        zoomOut: 'Zoom out',
-        zoomReset: 'Show all',
-        zoomResetAria: 'Show all 30 years',
-        zoomAll: 'All 30 years',
-        zoomRange: function (from, to) { return 'Years ' + from + '\u2013' + to; },
-        yearTitle: function (year) { return 'Year ' + year; },
-        yearOf: 'of 30',
-        prevYear: 'Show the year before',
-        nextYear: 'Show the year after',
-        yearAria: function (year) { return 'Show year ' + year + ' in the chart and year box'; },
-        cardRows: {
-          rate: 'Electricity rate',
-          unitsYear: 'Units made in the year',
-          unitsMonth: 'Units made a month',
-          billWithout: 'Bill without solar',
-          billWith: 'Bill with solar',
-          saved: 'Saved that year',
-          totalSaved: 'Total saved so far',
-          moneySoFar: 'Money so far'
-        },
-        moneySoFar: thirtyMoneySoFar,
-        negativeBillHint: 'credit at the yearly settlement',
-        negativeNote: 'A bill with solar below zero is credit you receive at the yearly settlement.',
-        careOnNote: thirtyCareOnNote,
-        careOnNoteParts: thirtyCareOnParts,
-        offgridNote: 'With no grid connection there is no power company bill. Bill without solar shows what those units would have cost at your rate.',
-        milestoneTitle: 'Key years',
-        milestoneYear: function (year) { return 'Year ' + year; },
-        milestoneCols: {
-          year: 'Year',
-          saved: 'Saved that year',
-          total: 'Total so far'
-        },
-        slidersTitle: 'Price rise and panel ageing',
-        slidersHint: 'Drag a slider and the whole 30 years updates. The same numbers can also be typed in Money and Fine-tune.',
-        priceRiseLabel: 'Electricity price rise a year',
-        percentAYear: function (value, F) { return F.trim(value, 2) + '% a year'; },
-        priceRiseHelp: 'How much you expect the power company rate to rise each year. Typing a number in Money changes this slider too.',
-        rangeLow: '0%',
-        rangeHigh: function (value, F) { return 'Up to ' + F.trim(value, 2) + '% a year'; },
-        ageingLabel: 'Panel ageing a year',
-        ageingHelp: function (firstLossPct, F) {
-          return 'How much output drops each year after the first. The first-year loss of ' +
-            F.trim(firstLossPct, 1) + '% is separate and stays as set in Fine-tune.';
-        },
-        allTitle: 'See all 30 years',
-        allHint: 'Every year, one row',
-        tableHint: 'Swipe the table sideways to see all columns. The year column stays fixed.',
-        tableAriaLabel: 'All 30 years, one row for each year',
-        tableCols: {
-          year: 'Year',
-          rate: 'Rate a unit',
-          unitsYear: 'Units made a year',
-          unitsMonth: 'Units made a month',
-          billWithout: 'Bill without solar',
-          billWith: 'Bill with solar',
-          saved: 'Saved that year',
-          total: 'Total so far'
-        }
-      }
-    },
-
-    details: {
-        title: 'All details',
-        hint: 'System, monthly bill, money and compare choices',
-        explainedTitle: 'Your system explained',
-        explained: function (r, F, ctx) {
-          var parts = [];
-          if (r.size.panels === 0) {
-            parts.push('No panels are planned yet, so there is nothing to explain about size, price or subsidy.');
+      tableTitle: 'Year by year',
+      tableKicker: 'Swipe sideways',
+      tableHint: 'Swipe the table sideways. The year stays on the left.',
+      tableHow: 'The two bills make You save. Saved so far adds up your savings year after year. You stand is last year\'s You stand plus this year\'s You save.',
+      tableAria: 'All 30 years with the sums',
+      tableFoot: 'Each small line is the sum behind the number. Numbers are rounded to the nearest rupee, so a sum can be off by \u20B91.',
+      rowTag: 'Money back',
+      cols: {
+        year: 'Year',
+        billWithout: 'Bill without solar',
+        billWith: 'Bill with solar',
+        save: 'You save',
+        stand: 'You stand'
+      },
+      tableRows: function (r, f) {
+        var rows = [];
+        var netCost = r.cost.netCost;
+        var exportRate = f.rate(r.inputs.exportCredit);
+        for (var i = 0; i < r.years.length; i++) {
+          var row = r.years[i];
+          var sumWithout = f.num(row.unitsUsed, 0) + ' \u00D7 ' + f.rate(row.rate);
+          var sumWith;
+          if (row.unitsBought > 0 && row.unitsExported > 0) {
+            sumWith = f.num(row.unitsBought, 0) + ' \u00D7 ' + f.rate(row.rate) +
+              ' \u2212 ' + f.num(row.unitsExported, 0) + ' \u00D7 ' + exportRate;
+          } else if (row.unitsBought > 0) {
+            sumWith = f.num(row.unitsBought, 0) + ' \u00D7 ' + f.rate(row.rate);
+          } else if (row.unitsExported > 0) {
+            sumWith = f.num(row.unitsExported, 0) + ' \u00D7 ' + exportRate + ' back';
           } else {
-            parts.push('Size: ' + r.size.panels + ' ' + plural(r.size.panels, 'panel', 'panels') +
-              ' of ' + r.inputs.panelWatts + ' W make ' + F.trim(r.size.systemKw, 2) +
-              ' kW. That is enough to cover about ' + pctText(r.size.shareOfUseCovered) +
-              ' of your use in year 1. It needs about ' + F.trim(r.size.roofAreaM2, 1) + ' m\u00B2 of roof.');
-            if (!r.size.isPanelCountAuto && r.size.panels !== r.size.panelsNeeded) {
-              if (r.size.panels > r.size.panelsNeeded) {
-                parts.push('You chose ' + r.size.panels + ' panels, while ' + r.size.panelsNeeded +
-                  ' would cover the use you entered. More panels can make sense if you plan to use more power later, or if sending extra units to the grid suits you.');
-              } else {
-                parts.push('You chose ' + r.size.panels + ' panels, while ' + r.size.panelsNeeded +
-                  ' would cover the use you entered. With fewer panels, some units still come from the grid.');
-              }
+            sumWith = '0 \u00D7 ' + f.rate(row.rate);
+          }
+          var sumSave = f.money(row.billWithoutSolar);
+          if (row.billWithSolar >= 0) sumSave += ' \u2212 ' + f.money(row.billWithSolar);
+          else sumSave += ' + ' + f.money(Math.abs(row.billWithSolar));
+          if (row.careCost > 0) sumSave += ' \u2212 ' + f.money(row.careCost);
+          var sumStand = f.money(i === 0 ? -netCost : r.years[i - 1].cumulativeNet);
+          if (row.saving >= 0) sumStand += ' + ' + f.money(row.saving);
+          else sumStand += ' \u2212 ' + f.money(Math.abs(row.saving));
+          rows.push({
+            year: row.year,
+            yearLabel: 'Year ' + row.year,
+            billWithout: f.money(row.billWithoutSolar),
+            billWithoutSum: sumWithout,
+            billWith: f.money(row.billWithSolar),
+            billWithSum: sumWith,
+            billWithNeg: row.billWithSolar < -0.005,
+            save: f.money(row.saving),
+            saveSum: sumSave,
+            saveCum: 'Saved so far ' + f.money(row.cumulativeSaving),
+            stand: f.money(row.cumulativeNet),
+            standSum: sumStand,
+            standNeg: row.cumulativeNet < -0.005
+          });
+        }
+        return rows;
+      }
+    },
+
+    /* Compare (Stage D). System A is My system. B, C and D are new systems
+       that carry only panel watts, number of panels, cost and subsidy.
+       Nothing here ever calls a system a winner. */
+    compare: {
+      kicker: 'Compare',
+      title: 'Compare four systems',
+      intro: 'System A is My system. Systems B, C and D are new systems you can change. All four use your monthly use, rates and sun hours from My system.',
+      editMain: 'Change use and rates in My system',
+      editMainAria: 'Go to My system to change monthly use and rates',
+
+      cardsTitle: 'Short view',
+      cardsKicker: 'Up to 4 systems',
+      cardsHint: 'The big number is what is left after paying for the panels over 30 years.',
+      mySystem: 'My system',
+      newSystem: 'New system',
+      systemName: function (key) { return 'System ' + key; },
+      left30: 'Left after 30 years',
+      backLine: function (r, f) {
+        var p = r.payback;
+        if (r.size.panels === 0) return 'No panels yet.';
+        if (p.year === null) return 'Money does not come back in 30 years.';
+        if (p.year === 0 || p.years === 0) return 'Money back right away.';
+        var whole = Math.max(1, Math.round(p.years));
+        return 'Money back in year ' + p.year + ' (about ' + whole + (whole === 1 ? ' year' : ' years') + ').';
+      },
+      payLine: function (r, f) {
+        var c = r.cost;
+        if (c.isSubsidyTyped && c.netCost <= 0.005) return 'Your subsidy covers the cost.';
+        var text = 'You pay ' + f.money(c.netCost) + ' once';
+        if (c.isEstimate) text += ' (cost is an estimate)';
+        else if (!c.isSubsidyTyped) text += ' (before subsidy)';
+        return text + '.';
+      },
+      specLine: function (r, f) {
+        return f.num(r.size.panels) + ' \u00D7 ' + f.num(r.inputs.panelWatts) + ' W \u00B7 ' + f.trim(r.size.systemKw, 2) + ' kW';
+      },
+      changeNumbers: 'Change these numbers',
+      changeNumbersAria: function (key) { return 'Change the numbers for system ' + key; },
+      changeMain: 'Change in My system',
+      changeMainAria: 'Change the numbers in My system',
+      removedCard: function (key) { return 'System ' + key + ' is not added.'; },
+      addSystem: function (key) { return 'Add system ' + key; },
+      addSystemAria: function (key) { return 'Add system ' + key + ' to the comparison'; },
+
+      raceTitle: 'The money-back race',
+      raceKicker: 'All start together',
+      raceHint: 'Each dot runs along the years and stops at the year its money comes back. All start together at 0.',
+      raceFoot: 'The numbers along the line are years. A dot stops where that system\u2019s money comes back.',
+      stampRightAway: 'Right away',
+      stampNever: 'Not back by year 30',
+      stampNoPanels: 'No panels yet',
+      stamp: function (r) {
+        var p = r.payback;
+        if (r.size.panels === 0) return 'No panels yet';
+        if (p.year === null) return 'Not back by year 30';
+        if (p.year === 0 || p.years === 0) return 'Right away';
+        return 'Year ' + p.year;
+      },
+      raceAria: function (list) {
+        var parts = [];
+        for (var i = 0; i < list.length; i++) {
+          if (!list[i].active || !list[i].result) continue;
+          parts.push('System ' + list[i].key + ': ' + compareBackPhrase(list[i].result));
+        }
+        return 'Money-back race along 30 years. ' + parts.join('. ') + '.';
+      },
+
+      chartTitle: 'Money left after paying, over 30 years',
+      chartKicker: 'One line for each',
+      chartHint: 'Tap the chart or use the arrow keys to read every system in a year.',
+      chartCap: 'Each line shows the money a system stands at after paying for its panels. Below \u20B90 means the money is not back yet. Year 0 is the day you pay.',
+      chartAria: function (list, f) {
+        var parts = [];
+        for (var i = 0; i < list.length; i++) {
+          if (!list[i].active || !list[i].result) continue;
+          var r = list[i].result;
+          parts.push('System ' + list[i].key + ': ' + f.money(r.totals.aheadAfter30) + ' left after 30 years, ' + compareBackPhrase(r));
+        }
+        return 'One 30-year chart with a line for each system. ' + parts.join('. ') + '. Tap the chart or use the arrow keys to read any year.';
+      },
+      readoutYear: function (year) { return year === 0 ? 'Start (year 0)' : 'Year ' + year; },
+      readoutSay: function (year, items, f) {
+        var parts = [];
+        for (var i = 0; i < items.length; i++) parts.push('System ' + items[i].key + ' ' + f.money(items[i].value));
+        return (year === 0 ? 'Start' : 'Year ' + year) + ': ' + parts.join(', ') + '.';
+      },
+
+      tableTitle: 'Compare everything',
+      tableKicker: 'Side by side',
+      toggleAria: 'Choose what the table shows',
+      tabAll: 'Compare everything',
+      tabDiff: 'Only differences',
+      tableHintAll: 'All the numbers side by side. Swipe the table sideways to see every system.',
+      tableHintDiff: 'Only the numbers that are different are shown.',
+      tableAria: 'All systems side by side',
+      colWhat: 'What',
+      thSubMain: 'My system',
+      thSubNew: 'New system',
+      onlyOne: 'Add a system B, C or D to compare.',
+      noDiff: 'These systems have the same numbers so far. Change a quote or add another system to see a difference.',
+      rows: function (list, f) {
+        function round0(v) { return Math.round(v || 0); }
+        function round2(v) { return Math.round((v || 0) * 100) / 100; }
+        function cell(text, sub, tone, value) {
+          return { text: text, sub: sub || '', tone: tone || '', value: value };
+        }
+        var defs = [
+          {
+            id: 'size', label: 'Size',
+            make: function (r) {
+              return cell(f.trim(r.size.systemKw, 2) + ' kW', f.num(r.size.panels) + ' \u00D7 ' + f.num(r.inputs.panelWatts) + ' W', 'used', round2(r.size.systemKw));
             }
-            parts.push(r.cost.isEstimate
-              ? 'Price: the installation price of ' + F.money(r.cost.systemPrice) +
-                ' is an estimate because no quote is typed in. Check this with an installer.'
-              : 'Price: the installation price you typed is ' + F.money(r.cost.systemPrice) + '.');
-            if (r.battery) {
-              parts.push(r.cost.batteryPriceMissing
-                ? 'Battery: the battery price is not added yet, so it is left out of what you pay.'
-                : 'Battery: the battery price of ' + F.money(r.cost.batteryPrice) + ' is added to what you pay.');
+          },
+          {
+            id: 'pay', label: 'You pay once',
+            make: function (r) {
+              var c = r.cost;
+              var sub = c.isEstimate ? 'estimate, check this' : (c.isSubsidyTyped ? 'after subsidy' : 'before subsidy');
+              return cell(f.money(c.netCost), sub, '', round0(c.netCost));
             }
-            if (r.cost.isSubsidyOverride) {
-              parts.push(r.cost.subsidy > 0
-                ? 'Subsidy: ' + F.money(r.cost.subsidy) + ' comes off the price. You typed this amount yourself, so check it with your installer or power company.'
-                : 'Subsidy: you typed in no subsidy, so the full price is yours to pay.');
-            } else if (r.cost.subsidy > 0) {
-              parts.push('Subsidy: ' + F.money(r.cost.subsidy) + ' comes off the price. ' +
-                ctx.subsidyNotices.conditions + ' ' + ctx.subsidyNotices.paused);
-            } else if (r.inputs.connection === 'hybrid') {
-              parts.push('Subsidy: none is counted for a battery system here. Ask your power company to confirm.');
-            } else if (r.inputs.connection === 'offgrid') {
-              parts.push('Subsidy: none for a home with no grid connection.');
+          },
+          {
+            id: 'made', label: 'Units made a year',
+            make: function (r) {
+              return cell(f.num(round0(r.years[0].unitsMade)), 'units', 'made', round0(r.years[0].unitsMade));
+            }
+          },
+          {
+            id: 'covers', label: 'Solar covers',
+            make: function (r) {
+              var pct = round0(r.size.shareOfUseCovered * 100);
+              return cell(pct + '%', 'of your use', 'used', pct);
+            }
+          },
+          {
+            id: 'bill', label: 'Bill with solar',
+            make: function (r) {
+              var m = r.monthly.billWithSolar;
+              return cell(f.money(m), 'a month, year 1', m < -0.5 ? 'credit' : '', round0(m));
+            }
+          },
+          {
+            id: 'save1', label: 'You save in year 1',
+            make: function (r) {
+              var y1 = r.years[0].saving;
+              return cell(f.money(y1), 'in year 1', y1 < -0.5 ? 'danger' : 'money', round0(y1));
+            }
+          },
+          {
+            id: 'back', label: 'Money back',
+            make: function (r) {
+              var p = r.payback;
+              if (r.size.panels === 0) return cell('No panels yet', 'add panels to see', '', 'none');
+              if (p.year === null) return cell('Not in 30 years', 'money does not come back', '', 'never');
+              if (p.year === 0 || p.years === 0) return cell('Right away', 'money back at once', '', 'now');
+              var whole = Math.max(1, Math.round(p.years));
+              return cell('Year ' + p.year, 'about ' + whole + (whole === 1 ? ' year' : ' years'), 'time', 'y' + round2(p.exactYears));
+            }
+          },
+          {
+            id: 'saved30', label: '30-year saving',
+            make: function (r) {
+              return cell(f.money(r.totals.totalSaved30), 'over 30 years', 'money', round0(r.totals.totalSaved30));
+            }
+          },
+          {
+            id: 'left30', label: 'Left after 30 years',
+            make: function (r) {
+              var a = r.totals.aheadAfter30;
+              return cell(f.money(a), 'after paying', a < -0.5 ? 'danger' : 'money', round0(a));
             }
           }
-          parts.push('Warranty: ' + (r.inputs.warrantyYears !== null && r.inputs.warrantyYears > 0
-            ? 'your quote says ' + F.trim(r.inputs.warrantyYears, 1) + ' ' + plural(r.inputs.warrantyYears, 'year') +
-              '. Ask what it covers: panels, inverter, battery and installation work.'
-            : 'not known yet. Check this. Ask your installer what is covered and for how many years.'));
-          return parts;
-        },
-        common: {
-          notEntered: 'Not entered',
-          perMonth: 'a month',
-          perYear: 'a year',
-          threePhaseShort: 'Ask about three-phase.',
-          unitsValue: function (value, F) { return F.trim(value, 1) + ' units'; },
-          backupValue: function (watts, hours, F) {
-            return textOfParts(en.details.common.backupParts(watts, hours, F));
-          },
-          backupParts: function (watts, hours, F) {
-            return [
-              { text: F.trim(watts, 0) + ' W', tone: 'metric-power' },
-              { text: ' for ' },
-              { text: F.trim(hours, 1) + ' ' + plural(hours, 'hour'), tone: 'metric-time' }
-            ];
-          },
-          ahValue: function (ah) { return Math.round(ah) + ' Ah'; },
-          percentValue: function (fraction) { return pctText(fraction); },
-          returnValue: function (fraction, F) { return F.trim(fraction * 100, 1) + '% a year'; }
-        },
-        compareTitle: 'Compare choices',
-        compareIntro: 'See what changes if you add or remove a panel, or add or remove a battery. The figures are for the whole plan; your own numbers above stay as they are.',
-        compareHint: 'Swipe the table sideways to see all the choices.',
-        compareCols: {
-          plan: 'Your plan',
-          fewer: function (n) { return n + ' ' + plural(n, 'panel', 'panels') + ' (one fewer)'; },
-          more: function (n) { return n + ' ' + plural(n, 'panel', 'panels') + ' (one more)'; },
-          withBattery: 'With battery',
-          withoutBattery: 'Grid, no battery',
-          noPanels: 'No panels'
-        },
-        compareRows: {
-          size: 'System size',
-          pay: 'You pay',
-          saving: 'Saving in year 1',
-          payback: 'Money back in',
-          subsidy: 'Subsidy'
-        },
-        compareBatteryNote: function (r, F) {
-          if (r.inputs.battery.price === null) {
-            return 'With battery: the battery price is not added yet, so that column leaves the battery price out.';
+        ];
+        var active = [];
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].active && list[i].result) active.push(list[i]);
+        }
+        var out = [];
+        for (var d = 0; d < defs.length; d++) {
+          var cells = [];
+          for (var j = 0; j < active.length; j++) cells.push(defs[d].make(active[j].result));
+          var differs = false;
+          for (var k = 1; k < cells.length; k++) {
+            if (cells[k].value !== cells[0].value) differs = true;
           }
-          return 'With battery: it adds ' + F.money(r.cost.batteryPrice) + ' and no subsidy is counted for it here. It is treated as backup only, so the yearly saving does not change.';
-        },
-        compareNoBatteryCurrent: 'Your plan already has a battery.',
-        compareOffgridNote: 'Your plan has no grid connection. The comparison switches to the grid to show what changes with and without a battery.',
-        systemTitle: 'System',
-        systemRows: {
-          sizeNeeded: 'Size needed for your use',
-          panels: 'Panels',
-          panelsAuto: function (n) { return n + ' (suggested automatically)'; },
-          panelsManual: function (n, need) { return n + ' (your count; ' + need + ' suggested)'; },
-          systemSize: 'System size',
-          roofArea: 'Roof area needed',
-          roofFree: 'Free roof space entered',
-          unitsDay: 'Units made a day in year 1',
-          unitsMonth: 'Units made a month in year 1',
-          cover: 'Share of your use covered in year 1',
-          inverter: 'Inverter size to ask for',
-          approvedLoad: 'Approved load on your bill',
-          inverterOwn: inverterOwnLine,
-          inverterOwnParts: inverterOwnParts
-        },
-        monthlyTitle: 'Monthly bill (year 1 average)',
-        monthlyRows: {
-          without: 'Bill without solar',
-          with: 'Bill with solar',
-          saving: 'Saving a month',
-          unitsBought: 'Units used from the grid',
-          unitsSent: 'Units made and sent to the grid',
-          noteNegative: 'A negative bill is the average share of the credit you receive at the yearly settlement.'
-        },
-        moneyTitle: 'Money',
-        moneyRows: {
-          total: 'Total installation price',
-          battery: 'Battery price',
-          batteryMissing: 'Not added yet',
-          subsidy: 'Subsidy',
-          subsidyOverrideTag: 'your figure',
-          netCost: 'You pay',
-          saved30: 'Total saved over 30 years',
-          ahead30: 'Ahead after 30 years',
-          payback: 'Money back in',
-          irr: 'Yearly return on your money',
-          irrNone: 'Not meaningful for this plan',
-          irrHelp: 'This compares what you pay now with each year\u2019s saving, allowing for the fact that money later is worth less than money today.'
-        },
-        batteryTitle: 'Battery',
-        batteryRows: {
-          type: 'Type',
-          backup: 'Backup for',
-          capacity: 'Battery size',
-          ah: 'At 48 V, about',
-          price: 'Battery price',
-          missing: 'Not added yet',
-          note: 'Treated as backup only for now. It does not change your yearly saving.'
+          out.push({ id: defs[d].id, label: defs[d].label, cells: cells, differs: differs });
         }
+        return out;
       },
 
-      share: {
-        title: 'Save and share',
-        hint: 'PDF, WhatsApp or a link that reopens this plan',
-        intro: 'Your inputs save on this device as you change them. Nothing is sent anywhere unless you choose to share it.',
-        pdf: 'Save as PDF',
-        whatsapp: 'Send on WhatsApp',
-        nativeShare: 'Share',
-        copySummary: 'Copy summary',
-        copyLink: 'Copy plan link',
-        copied: 'Copied.',
-        copyFailed: 'Could not copy. Please try again.',
-        shareTitle: 'My home solar plan',
-        summaryFooter: 'Made with Home solar planner. Figures are estimates unless a quote is typed.',
-        linkHint: 'The link keeps your inputs. It does not send them anywhere until you share it.',
-        summaryHeading: 'Your solar plan',
-        summaryAnswers: {
-          saving: 'Saving a year',
-          pay: 'You pay',
-          payback: 'Money back in'
-        },
-        summarySections: {
-          system: 'System',
-          monthly: 'Monthly bill (year 1 average)',
-          money: 'Money',
-          battery: 'Battery'
-        },
-        whatsappUnavailable: 'WhatsApp could not open. Use Copy summary instead.'
-      },
+      quotesTitle: 'Change a quote',
+      quotesKicker: 'Only four numbers',
+      quotesHint: 'A new system uses only these four numbers. Monthly use, rates, sun hours, ageing, price rise and care cost always come from My system.',
+      fieldWatts: 'Watts of each panel',
+      fieldPanels: 'Number of panels',
+      fieldCost: 'Total cost',
+      fieldSubsidy: 'Your subsidy',
+      unitW: 'W',
+      costPlaceholder: 'Cost?',
+      subsidyPlaceholder: 'None',
+      estimateTag: 'estimate',
+      costHint: 'Leave the cost empty for a rough estimate. Leave the subsidy empty to see the price before subsidy.',
+      remove: 'Remove',
+      removeAria: function (key) { return 'Remove system ' + key + ' from the comparison'; },
+      removedNote: function (key) { return 'System ' + key + ' is removed.'; },
+      addAria: function (key) { return 'Add system ' + key + ' back to the comparison'; },
+      maxNote: 'Up to 3 new systems. System A is always My system.',
+      aria: {
+        watts: function (key) { return 'Watts of each panel for system ' + key; },
+        panels: function (key) { return 'Number of panels for system ' + key; },
+        cost: function (key) { return 'Total cost for system ' + key; },
+        subsidy: function (key) { return 'Your subsidy for system ' + key; },
+        lessWatts: function (key) { return 'Lower watts for system ' + key; },
+        moreWatts: function (key) { return 'Higher watts for system ' + key; },
+        lessPanels: function (key) { return 'One fewer panel for system ' + key; },
+        morePanels: function (key) { return 'One more panel for system ' + key; },
+        lessCost: function (key) { return 'Lower total cost for system ' + key; },
+        moreCost: function (key) { return 'Higher total cost for system ' + key; },
+        lessSubsidy: function (key) { return 'Lower subsidy for system ' + key; },
+        moreSubsidy: function (key) { return 'Higher subsidy for system ' + key; }
+      }
+    },
 
-      warnings: {
-        title: 'Worth checking',
-        roofTooSmallZero: 'No full panel fits in the free roof space you typed. Try a larger roof area, or leave it blank if you are not sure.',
-        roofTooSmall: function (w) {
-          return 'Your free roof space fits only ' + w.fitCount + ' ' + plural(w.fitCount, 'panel', 'panels') +
-            ', but ' + (w.panels > w.fitCount ? 'your plan has ' + w.panels : 'you need ' + w.panelsNeeded) +
-            '. Ask an installer to check your roof, or use fewer panels.';
-        },
-        tooFewPanels: function (w) {
-          return 'Your plan has ' + w.panels + ' ' + plural(w.panels, 'panel', 'panels') + ', but ' +
-            w.panelsNeeded + ' would cover your use. You will still buy some units from the grid.';
-        },
-        aboveApprovedLoad: function (w, F) {
-          return 'The system is ' + F.trim(w.systemKw, 2) + ' kW, which is more than the ' +
-            F.trim(w.approvedLoadKw, 2) + ' kW approved load on your bill. Ask your power company before installing.';
-        },
-        careCostAboveSavings: function (w, F) {
-          return 'Your yearly care cost of ' + F.money(w.careCost) + ' is more than the ' +
-            F.money(w.savingBeforeCare) + ' your panels save in year 1. Check the care cost amount.';
+    warnings: {
+      label: 'Warning',
+      fixAria: 'Show where to fix this',
+      roofTooSmall: 'These panels do not fit your roof',
+      tooFewPanels: 'Too few panels for your use',
+      aboveApprovedLoad: 'Bigger than your approved load',
+      careCostAboveSavings: 'Yearly care costs more than you save',
+      subsidyAboveCost: 'Subsidy is more than the cost'
+    },
+
+    why: {
+      pay: function (r, f) {
+        var c = r.cost;
+        var parts = [];
+        parts.push(t('Total cost ' + f.money(c.systemPrice) + (c.isEstimate ? ' (rough estimate)' : '') + ' minus subsidy ' + f.money(c.subsidy) + ' = '));
+        parts.push(t(f.money(c.netCost), 'money'));
+        parts.push(t('. That is what you pay once.'));
+        if (c.isEstimate) parts.push(t('The cost is a rough estimate because the cost box is empty. Type the cost from your quote to make it exact.'));
+        if (!c.isSubsidyTyped) parts.push(t('You have not typed a subsidy, so this is the price before subsidy.'));
+        if (c.isSubsidyTyped && c.subsidy > c.systemPrice + 1e-9) {
+          parts.push(t('Your subsidy is more than the cost, so you pay '));
+          parts.push(t(f.money(0), 'money'));
+          parts.push(t('. Pay is never below ₹0.'));
         }
+        return { title: 'Why you pay this', parts: parts };
       },
 
-      print: {
-        heading: 'Home solar plan',
-        dateLabel: 'Prepared from',
-        estimateNote: 'Figures include an estimated installation price.',
-        inputsLine: function (r, F) {
-          return 'Electricity used: ' + F.trim(r.inputs.monthlyUnits, 1) + ' units a month \u00B7 Rate: ' +
-            F.money(r.inputs.rate, 2) + ' a unit \u00B7 Connection: ' + connectionShort(r.inputs.connection) + '.';
-        },
-        rulesLine: function (date, ctx) { return 'Rates and rules last checked: ' + date + ' \u00B7 ' + ctx.subsidyNotices.paused; }
+      month: function (r, f) {
+        var y1 = r.years[0];
+        var parts = [];
+        parts.push(t('In the first year you save '));
+        parts.push(t(f.money(y1.saving), 'money'));
+        parts.push(t('. Spread over 12 months, that is about '));
+        parts.push(t(f.money(r.monthly.saving), 'money'));
+        parts.push(t(' a month.'));
+        parts.push(t('Bill without solar: '));
+        parts.push(t(f.money(y1.billWithoutSolar), 'money'));
+        parts.push(t(' a year. Bill with solar: '));
+        if (y1.billWithSolar < 0) {
+          parts.push(t(f.money(Math.abs(y1.billWithSolar)), 'credit'));
+          parts.push(t(' comes back to you'));
+        } else {
+          parts.push(t(f.money(y1.billWithSolar), 'money'));
+        }
+        parts.push(t(' a year.'));
+        if (y1.careCost > 0) {
+          parts.push(t('Yearly care cost '));
+          parts.push(t(f.money(y1.careCost), 'money'));
+          parts.push(t(' is taken off.'));
+        }
+        return { title: 'Why you save this in a month', parts: parts };
+      },
+
+      back: function (r, f) {
+        var p = r.payback;
+        var parts = [];
+        if (r.size.panels === 0) {
+          parts.push(t('Add panels first. Then we can see when your money comes back.'));
+        } else if (p.year === null) {
+          parts.push(t('You pay '));
+          parts.push(t(f.money(r.cost.netCost), 'money'));
+          parts.push(t(' once. Even after 30 years, the money you save on bills does not add up to that much.'));
+        } else if (p.year === 0) {
+          parts.push(t('There is nothing to get back: your subsidy covers the whole cost.'));
+        } else {
+          parts.push(t('You pay '));
+          parts.push(t(f.money(r.cost.netCost), 'money'));
+          parts.push(t(' once. Each year your bills cost less. Your savings pass that amount in year '));
+          parts.push(t(String(p.year), 'time'));
+          parts.push(t('. That is about '));
+          parts.push(t(f.trim(p.years, 1), 'time'));
+          parts.push(t(' years after you pay.'));
+        }
+        return { title: 'Why your money comes back then', parts: parts };
+      },
+
+      size: function (r, f) {
+        var s = r.size;
+        var i = r.inputs;
+        var parts = [];
+        parts.push(t('Each panel makes up to '));
+        parts.push(t(f.num(i.panelWatts), 'made'));
+        parts.push(t(' W in full sun. '));
+        parts.push(t(f.num(s.panels), 'used'));
+        parts.push(t(' panels × '));
+        parts.push(t(f.num(i.panelWatts), 'made'));
+        parts.push(t(' W = '));
+        parts.push(t(f.trim(s.systemKw, 2) + ' kW', 'used'));
+        parts.push(t('.'));
+        if (s.panels === 0) {
+          parts.push(t('Add panels in Number of panels to see your system size.'));
+        } else if (s.isPanelCountAuto) {
+          parts.push(t('We suggest this many panels to cover your use in year '));
+          parts.push(t(f.num(i.planYear), 'time'));
+          parts.push(t('. You can change it.'));
+        } else {
+          parts.push(t('You chose this many panels. For your use we would suggest ' + f.num(s.autoPanels) + '.'));
+        }
+        return { title: 'Why this size', parts: parts };
+      },
+
+      monthly: function (r, f) {
+        var m = r.monthly;
+        var i = r.inputs;
+        var parts = [];
+        parts.push(t('Now: '));
+        parts.push(t(f.num(m.unitsUsed), 'used'));
+        parts.push(t(' units used × '));
+        parts.push(t(f.rate(i.rate), 'money'));
+        parts.push(t(' = '));
+        parts.push(t(f.money(m.billWithoutSolar), 'money'));
+        parts.push(t(' a month.'));
+        if (r.size.panels === 0) {
+          parts.push(t('With no panels you still buy all your units at your normal rate.'));
+        } else if (m.billWithSolar < 0) {
+          parts.push(t('With solar you make '));
+          parts.push(t(f.num(m.unitsMade), 'made'));
+          parts.push(t(' units and use '));
+          parts.push(t(f.num(m.unitsUsed), 'used'));
+          parts.push(t('. You make more than you use. The extra '));
+          parts.push(t(f.num(m.unitsExported), 'made'));
+          parts.push(t(' units go to the grid at '));
+          parts.push(t(f.rate(i.exportCredit), 'money'));
+          parts.push(t(' a unit. So your bill is '));
+          parts.push(t(f.money(m.billWithSolar), 'credit'));
+          parts.push(t(' a month: money comes back to you at the yearly settlement.'));
+        } else {
+          parts.push(t('With solar you make '));
+          parts.push(t(f.num(m.unitsMade), 'made'));
+          parts.push(t(' units and use '));
+          parts.push(t(f.num(m.unitsUsed), 'used'));
+          parts.push(t('. You still buy '));
+          parts.push(t(f.num(m.unitsBought), 'used'));
+          parts.push(t(' units at your normal rate '));
+          parts.push(t(f.rate(i.rate), 'money'));
+          parts.push(t('. Bill with solar: '));
+          parts.push(t(f.money(m.billWithSolar), 'money'));
+          parts.push(t(' a month.'));
+        }
+        return { title: 'Why the bills look like this', parts: parts };
+      },
+
+      used: function (r, f) {
+        var y1 = r.years[0];
+        var parts = [];
+        parts.push(t('This is how much electricity your home uses. '));
+        parts.push(t(f.num(r.inputs.monthlyUnits), 'used'));
+        parts.push(t(' units a month × 12 = '));
+        parts.push(t(f.num(y1.unitsUsed), 'used'));
+        parts.push(t(' units in the first year.'));
+        parts.push(t('Your bill without solar comes from this: '));
+        parts.push(t(f.num(y1.unitsUsed), 'used'));
+        parts.push(t(' × '));
+        parts.push(t(f.rate(y1.rate), 'money'));
+        parts.push(t(' = '));
+        parts.push(t(f.money(y1.billWithoutSolar), 'money'));
+        parts.push(t('.'));
+        return { title: 'Why this many units used', parts: parts };
+      },
+
+      made: function (r, f) {
+        var y1 = r.years[0];
+        var i = r.inputs;
+        var s = r.size;
+        var parts = [];
+        if (s.panels === 0) {
+          parts.push(t('With no panels you make nothing. Use + in Number of panels to add panels.'));
+          return { title: 'Why this many units made', parts: parts };
+        }
+        parts.push(t('This is how much electricity your panels make in the first year. '));
+        parts.push(t(f.trim(s.systemKw, 2) + ' kW', 'used'));
+        parts.push(t(' × '));
+        parts.push(t(f.trim(i.sunHours, 1), 'time'));
+        parts.push(t(' sun hours × 360 days × '));
+        parts.push(t(f.trim(i.efficiencyPct, 1) + '%', 'time'));
+        parts.push(t(' efficiency × '));
+        parts.push(t(f.trim(Math.max(0, 100 - i.firstYearLossPct), 1) + '%', 'time'));
+        parts.push(t(' first-year output = '));
+        parts.push(t(f.num(y1.unitsMade), 'made'));
+        parts.push(t(' units.'));
+        if (y1.unitsMade >= y1.unitsUsed) {
+          parts.push(t('That is more than the '));
+          parts.push(t(f.num(y1.unitsUsed), 'used'));
+          parts.push(t(' units you use. The extra goes to the grid at '));
+          parts.push(t(f.rate(i.exportCredit), 'money'));
+          parts.push(t(' a unit.'));
+        } else {
+          parts.push(t('That is '));
+          parts.push(t(f.num(s.shareOfUseCovered * 100) + '%', 'time'));
+          parts.push(t(' of the '));
+          parts.push(t(f.num(y1.unitsUsed), 'used'));
+          parts.push(t(' units you use.'));
+        }
+        return { title: 'Why this many units made', parts: parts };
+      },
+
+      roof: function (r, f) {
+        var s = r.size;
+        var i = r.inputs;
+        var per = i.panelWatts / 100;
+        var parts = [];
+        parts.push(t('Each panel needs its watts ÷ 100 square metres of roof. ' + f.num(s.panels) + ' panels × ' + f.trim(per, 2) + ' m² = ' + f.trim(s.roofAreaM2, 1) + ' m².'));
+        if (i.roofAreaM2 === null) {
+          parts.push(t('Add your roof space under Fine-tune to check that your panels fit.'));
+        } else {
+          parts.push(t('You have ' + f.trim(i.roofAreaM2, 1) + ' m² of roof. '));
+          if (s.roofLimitPanels !== null && s.roofLimitPanels >= s.panels) parts.push(t('Your panels fit.'));
+          else parts.push(t('Only about ' + f.num(s.roofLimitPanels) + ' panels fit in that space.'));
+        }
+        return { title: 'Why this roof space', parts: parts };
+      },
+
+      share: function (r, f) {
+        var s = r.size;
+        var y1 = r.years[0];
+        var i = r.inputs;
+        var parts = [];
+        if (y1.unitsUsed <= 0) {
+          parts.push(t('Your use is 0 units, so there is nothing for solar to cover.'));
+          return { title: 'Why solar covers this much', parts: parts };
+        }
+        parts.push(t('In the first year your panels make '));
+        parts.push(t(f.num(y1.unitsMade), 'made'));
+        parts.push(t(' units. Your home uses '));
+        parts.push(t(f.num(y1.unitsUsed), 'used'));
+        parts.push(t(' units.'));
+        if (y1.unitsMade >= y1.unitsUsed) {
+          parts.push(t(' That covers all of your use (' + f.num(s.shareOfUseCovered * 100) + '%). The extra goes to the grid at '));
+          parts.push(t(f.rate(i.exportCredit), 'money'));
+          parts.push(t(' a unit.'));
+        } else {
+          parts.push(t(' ' + f.num(y1.unitsMade) + ' ÷ ' + f.num(y1.unitsUsed) + ' = '));
+          parts.push(t(f.num(s.shareOfUseCovered * 100) + '%', 'time'));
+          parts.push(t(' of your use is covered by solar.'));
+        }
+        return { title: 'Why solar covers this much', parts: parts };
+      },
+
+      inverter: function (r, f) {
+        var s = r.size;
+        var inv = r.inverter;
+        var parts = [];
+        parts.push(t('An inverter turns the panels’ DC power into the AC power your home uses.'));
+        if (s.panels === 0) {
+          if (inv.isManual) {
+            parts.push(t('You typed ' + f.trim(inv.kw, 2) + ' kW. With no panels there is no suggested size, so your plan shows what you typed. It does not change your bill or saving.'));
+          } else {
+            parts.push(t('Add panels to see the inverter size.'));
+          }
+          return { title: 'Why this inverter size', parts: parts };
+        }
+        parts.push(t('It is usually sized a little under the panels: about 0.85 × '));
+        parts.push(t(f.trim(s.systemKw, 2) + ' kW', 'used'));
+        parts.push(t(' = '));
+        parts.push(t(f.trim(s.systemKw * 0.85, 2) + ' kW', 'used'));
+        parts.push(t('. The next usual size is '));
+        parts.push(t(f.num(inv.suggestedKw) + ' kW', 'used'));
+        parts.push(t('.'));
+        if (inv.isManual) {
+          parts.push(t('You typed ' + f.trim(inv.kw, 2) + ' kW, so your plan shows that inverter. It does not change your bill or saving.'));
+        } else {
+          parts.push(t('You are using the suggested size. You can change it under Fine-tune.'));
+        }
+        if (inv.threePhaseNote) parts.push(t('An inverter this size usually needs a three-phase connection. Ask your installer.'));
+        return { title: 'Why this inverter size', parts: parts };
+      },
+
+      thirty: function (r, f) {
+        var t30 = r.totals;
+        var i = r.inputs;
+        var parts = [];
+        if (r.size.panels === 0) {
+          parts.push(t('Add panels to see what 30 years look like.'));
+          return { title: 'Why this 30-year saving', parts: parts };
+        }
+        parts.push(t('Over 30 years you save '));
+        parts.push(t(f.money(t30.totalSaved30), 'money'));
+        parts.push(t(' on bills.'));
+        if (i.careCostEnabled) {
+          parts.push(t(' Care cost of '));
+          parts.push(t(f.money(i.careCostPerYear), 'money'));
+          parts.push(t(' a year is already taken off.'));
+        }
+        parts.push(t(' You paid '));
+        parts.push(t(f.money(r.cost.netCost), 'money'));
+        parts.push(t(' once.'));
+        if (t30.aheadAfter30 >= 0) {
+          parts.push(t(' ' + f.money(t30.totalSaved30) + ' − ' + f.money(r.cost.netCost) + ' = '));
+          parts.push(t(f.money(t30.aheadAfter30), 'money'));
+          parts.push(t(' left after paying.'));
+        } else {
+          parts.push(t(' Your savings do not reach what you paid. You are behind by '));
+          parts.push(t(f.money(Math.abs(t30.aheadAfter30)), 'danger'));
+          parts.push(t(' after 30 years.'));
+        }
+        parts.push(t(' This uses a price rise of ' + f.trim(i.priceRisePct, 1) + '% a year, and panel ageing of ' + f.trim(i.yearlyLossPct, 2) + '% a year after the first year (' + f.trim(i.firstYearLossPct, 1) + '% in year 1).'));
+        return { title: 'Why this 30-year saving', parts: parts };
+      },
+
+      yearly: function (r, f) {
+        var y1 = r.years[0];
+        var s = r.size;
+        var i = r.inputs;
+        var parts = [];
+        parts.push(t('Units used: '));
+        parts.push(t(f.num(i.monthlyUnits), 'used'));
+        parts.push(t(' units a month × 12 = '));
+        parts.push(t(f.num(y1.unitsUsed), 'used'));
+        parts.push(t(' units a year.'));
+        parts.push(t('Units made: '));
+        parts.push(t(f.trim(s.systemKw, 2) + ' kW', 'used'));
+        parts.push(t(' × ' + f.trim(i.sunHours, 1) + ' sun hours × 360 days × ' + f.trim(i.efficiencyPct, 1) + '% efficiency × ' + f.trim(Math.max(0, 100 - i.firstYearLossPct), 1) + '% first-year output = '));
+        parts.push(t(f.num(y1.unitsMade), 'made'));
+        parts.push(t(' units a year.'));
+        parts.push(t('You save: '));
+        parts.push(t(f.money(y1.billWithoutSolar), 'money'));
+        parts.push(t(' bill without solar − '));
+        parts.push(t(y1.billWithSolar < 0 ? '(' + f.money(y1.billWithSolar) + ')' : f.money(y1.billWithSolar), 'money'));
+        parts.push(t(' bill with solar'));
+        if (y1.careCost > 0) {
+          parts.push(t(' − '));
+          parts.push(t(f.money(y1.careCost), 'money'));
+          parts.push(t(' care cost'));
+        }
+        parts.push(t(' = '));
+        parts.push(t(f.money(y1.saving), 'money'));
+        parts.push(t(' in year 1.'));
+        if (r.irr !== null) {
+          parts.push(t('A year back on your money: ' + f.money(y1.saving) + ' ÷ ' + f.money(r.cost.netCost) + ' = '));
+          parts.push(t(f.trim(r.irr * 100, 1) + '%', 'time'));
+          parts.push(t('.'));
+        }
+        return { title: 'Why you save this a year', parts: parts };
+      }
+    },
+
+    placeholders: {
+      back: 'Back to My system',
+      learn: {
+        title: 'Learn about solar',
+        text: 'How solar works, every part from panels to safety boxes, billing and subsidy, care, common questions and a word list. This tab is coming in the next stage.'
+      }
+    },
+
+    appliances: {
+      kicker: 'Appliance calculator',
+      title: 'Work out your units',
+      intro: 'Add the things you use at home and change how many, the watts and the hours a day. We add up your units a day and your units a month.',
+      listHint: 'Type a number or use − and +. Change anything that is not right for your home.',
+      reset: 'Reset list',
+      resetAria: 'Reset to the 14 starting appliances',
+      resetToast: 'Starter list restored.',
+      count: 'How many',
+      watts: 'Watts',
+      hours: 'Hours a day',
+      power: 'kW',
+      perDay: 'Units a day',
+      perMonth: 'Units a month',
+      removeAria: 'Remove ',
+      oneFewer: 'One fewer: ',
+      oneMore: 'One more: ',
+      lessWatts: 'Lower watts: ',
+      moreWatts: 'Higher watts: ',
+      lessHours: 'Fewer hours: ',
+      moreHours: 'More hours: ',
+      empty: 'No appliances in the list. Add one below, or tap Reset list to bring back the starting 14.',
+      customFallback: 'Custom appliance',
+      totalsTitle: 'Your appliances add up to',
+      totalsKicker: 'All together',
+      totalPower: 'Total kW',
+      totalDay: 'Units a day',
+      totalMonth: 'Units a month',
+      formula: 'Units a month = how many × watts × hours a day × 30 ÷ 1000. Total kW = how many × watts ÷ 1000.',
+      use: 'Use these units',
+      cancel: 'Cancel',
+      cancelAria: 'Cancel and go back to your plan',
+      usedToast: 'Monthly use set to ',
+      usedToastEnd: ' units.',
+      addTitle: 'Add another appliance',
+      addSub: 'Not in the list? Add it with its watts and hours.',
+      customName: 'Name',
+      customNamePlaceholder: 'For example: Air cooler',
+      add: 'Add appliance',
+      nameMissing: 'Give this appliance a name first.',
+      wattsMissing: 'Type how many watts it uses.',
+      addedToast: 'Added ',
+      newTag: 'Added',
+      putBack: 'Put a starter back',
+      putBackHint: 'Removed one by mistake? Tap its name to add it back.',
+      addBackAria: 'Add back: ',
+      barTotal: 'Total a month',
+      barAria: 'Use these units in your plan',
+      unitsWord: 'units'
     },
 
     applianceNames: {
       ledBulb: 'LED bulb',
-      ceilingFan: 'Ceiling fan',
-      fridge: 'Fridge',
-      ac15Ton: 'AC 1.5 ton',
+      fanNormal: 'Ceiling fan (normal)',
+      fanBldc: 'Ceiling fan (BLDC)',
+      fridge: 'Fridge 250 L',
+      acInverter: 'AC 1.5 ton inverter',
       geyser: 'Geyser',
       washingMachine: 'Washing machine',
       waterPump: 'Water pump',
       inductionCooktop: 'Induction cooktop',
-      tv: 'TV',
+      tv: 'LED TV',
       laptop: 'Laptop',
       mixerGrinder: 'Mixer grinder',
-      phoneCharging: 'Phone charging',
-      wifiRouter: 'Wi-Fi router',
-      airCooler: 'Air cooler',
-      microwave: 'Microwave',
-      iron: 'Iron',
-      roomHeater: 'Room heater',
-      desktopPc: 'Desktop PC'
+      phoneCharger: 'Phone charger',
+      wifiRouter: 'Wi-Fi router'
     },
 
-    states: [
-      'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat',
-      'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh',
-      'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab',
-      'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh',
-      'Uttarakhand', 'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh',
-      'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir', 'Ladakh',
-      'Lakshadweep', 'Puducherry'
-    ]
+    more: {
+      button: 'Share · Save · More',
+      sheetTitle: 'Share and save',
+      sheetIntro: 'Your numbers save on this device by themselves.',
+      close: 'Close',
+      copySummary: 'Copy summary',
+      copySummarySub: 'Plain text you can paste anywhere',
+      copyLink: 'Copy plan link',
+      copyLinkSub: 'Reopens this plan with the same numbers',
+      pdf: 'Save as PDF',
+      pdfSub: 'Print or save a one-page summary',
+      whatsapp: 'Send on WhatsApp',
+      whatsappSub: 'Opens WhatsApp with the summary',
+      startOver: 'Start over',
+      startOverSub: 'Clear the numbers on this device',
+      confirmTitle: 'Start over?',
+      confirmText: 'This clears the numbers on this device and puts the starting example back.',
+      confirmYes: 'Yes, start over',
+      confirmNo: 'Keep my numbers',
+      copied: 'Copied.',
+      linkCopied: 'Plan link copied.',
+      copyFailed: 'Could not copy. Please try again.',
+      startedOver: 'Started over.',
+      restoreNote: 'Opened a shared plan. Check the numbers.',
+      restoreClose: 'Close note',
+      linkNote: 'Only people you send this link to can open your numbers. Nothing is sent anywhere until you share it.'
+    },
+
+    footer: {
+      note: 'Estimates only. Check a real quote before you pay.',
+      portal: 'Official PM Surya Ghar portal',
+      saved: 'Saved on this device',
+      rules: 'Rules last checked'
+    },
+
+    summary: {
+      heading: 'Home solar plan (rough estimate)',
+      plan: 'Plan',
+      payBefore: 'You pay ',
+      payOnce: ' once',
+      beforeSubsidy: ' (before subsidy)',
+      estimate: ' (cost is an estimate)',
+      monthLine: 'You save about ',
+      monthLineEnd: ' a month.',
+      loseLine: 'You lose about ',
+      backLine: 'You get your money back in about ',
+      backYears: ' years.',
+      backRightAway: 'You get your money back right away.',
+      backNever: 'You do not get your money back in 30 years.',
+      monthTitle: 'Each month (year 1)',
+      nowLine: 'Now: ',
+      solarLine: 'With solar: ',
+      yearTitle: 'Each year (first year)',
+      used: 'Units used: ',
+      made: 'Units made: ',
+      save: 'You save: ',
+      panels: 'Panels: ',
+      size: 'Size: ',
+      share: 'Solar covers: ',
+      roof: 'Roof space: ',
+      inverter: 'Inverter size: ',
+      thirty: '30-year saving: ',
+      afterPaying: ' after paying ',
+      yearBack: ' a year back on your money',
+      fromSolar: 'With solar: ',
+      smallNote: 'Estimates only. Check a real quote before you pay.'
+    },
+
+    print: {
+      title: 'Home solar plan',
+      sub: 'A rough plan from Solar Planner',
+      note: 'Estimates only. Check a real quote before you pay.'
+    }
   };
 
-  // Small local helpers used only while building sentences above.
-  function F_kw(value) {
-    var rounded = Math.round(value * 100) / 100;
-    return String(rounded) + ' kW';
-  }
-  function F_hours(value) {
-    var rounded = Math.round(value * 10) / 10;
-    return String(rounded) + ' ' + (rounded === 1 ? 'hour' : 'hours');
-  }
-  function ageingFactorOne(r) {
-    var first = r.inputs.firstYearLossPct / 100;
-    return Math.max(0, 1 - first);
-  }
-  function connectionShort(connection) {
-    if (connection === 'hybrid') return 'Grid connected, with battery';
-    if (connection === 'offgrid') return 'No grid connection, battery only';
-    return 'Grid connected, no battery';
-  }
+  // The big "You save" figure on Each year uses the same plain explanation
+  // as the return stamp, with its own title.
+  en.why.save = function (r, f) {
+    var data = en.why.yearly(r, f);
+    return { title: 'Why you save this a year', parts: data.parts };
+  };
 
   return Object.freeze({ en: en });
 });

@@ -1,6 +1,7 @@
 /*
  * Home Solar Planner — plan state, device storage shape, formatting and
- * share-link helpers. No screen code lives here, so it can be tested in Node.
+ * share-link helpers (redesign, draft 2). No screen code lives here, so it
+ * can be tested in Node.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -17,19 +18,9 @@
 
   var STORE_KEY = 'homeSolarPlanner.v1';
   var SHARE_VERSION = 1;
-  var USE_MODES = ['units', 'rupees', 'appliances'];
+  var USE_MODES = ['units', 'rupees'];
   var THEMES = ['auto', 'light', 'dark'];
-
-  var DEFAULT_OPEN = {
-    use: true,
-    panels: true,
-    connection: false,
-    money: true,
-    fineTune: false,
-    details: false,
-    thirty: true,
-    share: true
-  };
+  var LANGS = ['en'];
 
   function cloneAppliance(item) {
     return {
@@ -46,8 +37,95 @@
     return APPLIANCES.DEFAULT_ITEMS.map(cloneAppliance);
   }
 
-  function defaultOpen() {
-    return Object.assign({}, DEFAULT_OPEN);
+  function sameAppliances(list) {
+    var base = defaultAppliances();
+    if (!Array.isArray(list) || list.length !== base.length) return false;
+    for (var i = 0; i < base.length; i++) {
+      if (list[i].id !== base[i].id || list[i].count !== base[i].count ||
+        list[i].watts !== base[i].watts || list[i].hours !== base[i].hours ||
+        list[i].custom !== base[i].custom) return false;
+    }
+    return true;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Compare systems (Stage D)                                           */
+  /* ------------------------------------------------------------------ */
+
+  function cloneCompareSlot(item) {
+    return {
+      on: item.on !== false,
+      panelWatts: item.panelWatts,
+      panels: item.panels,
+      totalPrice: item.totalPrice,
+      subsidyAmount: item.subsidyAmount
+    };
+  }
+
+  // Fresh example quotes for B, C and D. System A is always My system.
+  function defaultCompare() {
+    var out = {};
+    var keys = CONFIG.compare.keys;
+    for (var i = 0; i < keys.length; i++) {
+      out[keys[i]] = cloneCompareSlot(CONFIG.compare.defaults[keys[i]]);
+    }
+    return out;
+  }
+
+  function cleanOptionalMoney(value, fallback) {
+    if (value === undefined) return fallback;
+    if (value === null || value === '') return null;
+    var n = Number(value);
+    if (!isFinite(n) || n < 0) return fallback;
+    return Math.round(Math.min(99999999, n));
+  }
+
+  // Takes saved or shared compare data and returns B, C and D in a safe
+  // shape. Missing slots fall back to the example quotes. Unknown keys are
+  // dropped. Blank cost or subsidy stays blank (null).
+  function cleanCompare(raw) {
+    var base = defaultCompare();
+    if (!raw || typeof raw !== 'object') return base;
+    var keys = CONFIG.compare.keys;
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      var src = raw[key];
+      if (!src || typeof src !== 'object') continue;
+      var fallback = base[key];
+      var watts = src.panelWatts;
+      if (watts === undefined || watts === null || watts === '') watts = fallback.panelWatts;
+      watts = Number(watts);
+      if (!isFinite(watts) || watts <= 0) watts = fallback.panelWatts;
+      watts = Math.round(Math.min(2000, Math.max(50, watts)));
+
+      var panels = src.panels;
+      if (panels === undefined || panels === null || panels === '') panels = fallback.panels;
+      panels = Number(panels);
+      if (!isFinite(panels)) panels = fallback.panels;
+      panels = Math.floor(Math.min(500, Math.max(0, panels)));
+
+      base[key] = {
+        on: src.on !== false,
+        panelWatts: watts,
+        panels: panels,
+        totalPrice: cleanOptionalMoney(src.totalPrice, fallback.totalPrice),
+        subsidyAmount: cleanOptionalMoney(src.subsidyAmount, fallback.subsidyAmount)
+      };
+    }
+    return base;
+  }
+
+  function sameCompare(a, b) {
+    var x = cleanCompare(a);
+    var y = cleanCompare(b);
+    var keys = CONFIG.compare.keys;
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      if (x[key].on !== y[key].on || x[key].panelWatts !== y[key].panelWatts ||
+        x[key].panels !== y[key].panels || x[key].totalPrice !== y[key].totalPrice ||
+        x[key].subsidyAmount !== y[key].subsidyAmount) return false;
+    }
+    return true;
   }
 
   /* ------------------------------------------------------------------ */
@@ -56,15 +134,16 @@
 
   function createInitialState() {
     return {
-      version: 1,
+      version: 2,
       inputs: Calc.resolveInputs({}),
       ui: {
         useMode: 'units',
         billRupees: null,
-        appliancesUsed: false,
         appliances: defaultAppliances(),
-        open: defaultOpen(),
-        theme: 'auto'
+        compare: defaultCompare(),
+        theme: 'auto',
+        lang: 'en',
+        fineTuneOpen: false
       }
     };
   }
@@ -92,20 +171,10 @@
     return out;
   }
 
-  function sanitizeOpen(raw) {
-    var open = defaultOpen();
-    if (raw && typeof raw === 'object') {
-      for (var key in open) {
-        if (Object.prototype.hasOwnProperty.call(open, key) && typeof raw[key] === 'boolean') {
-          open[key] = raw[key];
-        }
-      }
-    }
-    return open;
-  }
-
   // Takes saved or shared data and returns a complete, safe state.
   // Unknown keys are dropped. Missing inputs fall back to config defaults.
+  // Old saved plans open as grid-connected; an old automatic subsidy is not
+  // carried over unless the person had typed their own amount.
   function sanitizeState(raw) {
     var base = createInitialState();
     if (!raw || typeof raw !== 'object') return base;
@@ -114,50 +183,44 @@
     var rawInputs = raw.inputs && typeof raw.inputs === 'object' ? raw.inputs : {};
     var inputs = Calc.resolveInputs(rawInputs);
 
-    var useMode = USE_MODES.indexOf(rawUi.useMode) >= 0 ? rawUi.useMode : 'units';
+    var useMode = rawUi.useMode === 'rupees' ? 'rupees' : 'units';
     var bill = Number(rawUi.billRupees);
-    var billRupees = isFinite(bill) && bill >= 0 && rawUi.billRupees !== null &&
-      rawUi.billRupees !== undefined && rawUi.billRupees !== '' ? bill : null;
-    var appliances = cleanAppliances(rawUi.appliances);
-    var appliancesUsed = rawUi.appliancesUsed === true || useMode === 'appliances';
+    var billRupees = (rawUi.billRupees !== null && rawUi.billRupees !== undefined &&
+      rawUi.billRupees !== '' && isFinite(bill) && bill >= 0) ? bill : null;
 
     var ui = {
       useMode: useMode,
       billRupees: billRupees,
-      appliancesUsed: appliancesUsed,
-      appliances: appliances,
-      open: sanitizeOpen(rawUi.open),
-      theme: THEMES.indexOf(rawUi.theme) >= 0 ? rawUi.theme : 'auto'
+      appliances: cleanAppliances(rawUi.appliances),
+      compare: cleanCompare(rawUi.compare),
+      theme: THEMES.indexOf(rawUi.theme) >= 0 ? rawUi.theme : 'auto',
+      lang: LANGS.indexOf(rawUi.lang) >= 0 ? rawUi.lang : 'en',
+      fineTuneOpen: rawUi.fineTuneOpen === true
     };
 
     if (useMode === 'rupees' && ui.billRupees === null) {
       ui.billRupees = inputs.monthlyUnits * inputs.rate;
     }
 
-    var state = { version: 1, inputs: inputs, ui: ui };
+    var state = { version: 2, inputs: inputs, ui: ui };
     return syncUnits(state);
   }
 
   // Makes inputs.monthlyUnits agree with the chosen way of entering use.
-  // Units mode keeps the typed number as it is.
+  // Units mode keeps the typed units as they are.
   function syncUnits(state) {
-    if (state.ui.useMode === 'appliances') {
-      state.ui.appliancesUsed = true;
-      state.inputs.monthlyUnits = Calc.applianceTotals(state.ui.appliances).unitsPerMonth;
-    } else if (state.ui.useMode === 'rupees') {
+    if (state.ui.useMode === 'rupees') {
       state.inputs.monthlyUnits = Calc.unitsFromBill(state.ui.billRupees, state.inputs.rate);
     }
     return state;
   }
 
+  // Switching between units and rupees never loses what was typed: the other
+  // side is worked out from the current numbers.
   function setUseMode(state, mode) {
     if (USE_MODES.indexOf(mode) < 0 || state.ui.useMode === mode) return state;
-    var currentUnits = state.inputs.monthlyUnits;
     if (mode === 'rupees') {
-      state.ui.billRupees = currentUnits * state.inputs.rate;
-    }
-    if (mode === 'appliances') {
-      state.ui.appliancesUsed = true;
+      state.ui.billRupees = state.inputs.monthlyUnits * state.inputs.rate;
     }
     state.ui.useMode = mode;
     return syncUnits(state);
@@ -167,8 +230,6 @@
     return Calc.applianceTotals(state.ui.appliances);
   }
 
-  // Removes the appliance at index entirely. Appliances can be put back from
-  // the quick-add row or by resetting the list.
   function removeAppliance(state, index) {
     if (!state || !state.ui || !Array.isArray(state.ui.appliances)) return false;
     if (index < 0 || index >= state.ui.appliances.length) return false;
@@ -176,34 +237,36 @@
     return true;
   }
 
-  // Quick-add one of the extras, or put back a starter item that was removed.
-  // Adds a new row with a count of 1, or adds one to the count when that
-  // appliance is already in the list.
-  function addQuickAppliance(state, id) {
-    var source = null;
-    var lists = [APPLIANCES.QUICK_ADD_ITEMS, APPLIANCES.DEFAULT_ITEMS];
-    for (var l = 0; l < lists.length && !source; l++) {
-      for (var i = 0; i < lists[l].length; i++) {
-        if (lists[l][i].id === id) source = lists[l][i];
-      }
-    }
-    if (!source) return false;
-    for (var j = 0; j < state.ui.appliances.length; j++) {
-      if (state.ui.appliances[j].id === id) {
-        state.ui.appliances[j].count += 1;
-        return true;
-      }
-    }
-    var row = cloneAppliance(source);
-    row.count = 1;
+  function addAppliance(state, item) {
+    if (!state || !state.ui || !Array.isArray(state.ui.appliances)) return false;
+    if (!item || typeof item !== 'object') return false;
+    var row = {
+      id: typeof item.id === 'string' && item.id ? item.id : 'custom-' + Date.now(),
+      count: Number(item.count) > 0 ? Number(item.count) : 1,
+      watts: Number(item.watts) > 0 ? Number(item.watts) : 0,
+      hours: Number(item.hours) > 0 ? Number(item.hours) : 0,
+      custom: item.custom === true,
+      name: typeof item.name === 'string' ? item.name.slice(0, 60) : ''
+    };
     state.ui.appliances.push(row);
     return true;
   }
 
   function resetAppliances(state) {
     state.ui.appliances = defaultAppliances();
-    state.ui.appliancesUsed = true;
-    return syncUnits(state);
+    return state;
+  }
+
+  // "Use these units": copies the appliance total into monthly use and puts
+  // the plan back in units mode, so the number shows in the Monthly use box.
+  // Rounded to one decimal, the same as the total on the appliance screen.
+  function useApplianceUnits(state) {
+    if (!state || !state.inputs || !state.ui) return 0;
+    var totals = applianceTotalsFor(state);
+    var units = Calc.roundTo(totals.unitsPerMonth, 1);
+    state.ui.useMode = 'units';
+    state.inputs.monthlyUnits = units;
+    return units;
   }
 
   /* ------------------------------------------------------------------ */
@@ -259,10 +322,6 @@
     return formatNumber(value, decimals === undefined ? 0 : decimals);
   }
 
-  function formatKwh(value) {
-    return formatTrim(value, 2) + ' kWh';
-  }
-
   function formatDate(iso) {
     var parts = String(iso || '').split('-');
     if (parts.length !== 3) return String(iso || '');
@@ -273,9 +332,9 @@
     return Number(parts[2]) + ' ' + month + ' ' + parts[0];
   }
 
-  // ------------------------------------------------------------------
-  // Share links
-  // ------------------------------------------------------------------
+  /* ------------------------------------------------------------------ */
+  /* Share links                                                         */
+  /* ------------------------------------------------------------------ */
 
   function utf8ToBase64(text) {
     if (typeof Buffer !== 'undefined') return Buffer.from(text, 'utf8').toString('base64');
@@ -307,9 +366,11 @@
     var ui = state.ui;
     var payloadUi = { useMode: ui.useMode };
     if (ui.useMode === 'rupees') payloadUi.billRupees = ui.billRupees;
-    if (ui.appliancesUsed || ui.useMode === 'appliances') {
-      payloadUi.appliancesUsed = true;
+    if (!sameAppliances(ui.appliances)) {
       payloadUi.appliances = ui.appliances.map(cloneAppliance);
+    }
+    if (!sameCompare(ui.compare, defaultCompare())) {
+      payloadUi.compare = cleanCompare(ui.compare);
     }
     return { v: SHARE_VERSION, inputs: Calc.resolveInputs(state.inputs), ui: payloadUi };
   }
@@ -324,9 +385,10 @@
       var raw = JSON.parse(fromBase64Url(code));
       if (!raw || typeof raw !== 'object' || raw.v !== SHARE_VERSION) return null;
       var state = sanitizeState({ inputs: raw.inputs, ui: raw.ui });
-      // The receiver's own open sections and theme stay in charge.
-      state.ui.open = defaultOpen();
+      // The receiver's own theme, language and open sections stay in charge.
       state.ui.theme = 'auto';
+      state.ui.lang = 'en';
+      state.ui.fineTuneOpen = false;
       return state;
     } catch (err) {
       return null;
@@ -352,23 +414,27 @@
   return Object.freeze({
     STORE_KEY: STORE_KEY,
     SHARE_VERSION: SHARE_VERSION,
-    DEFAULT_OPEN: DEFAULT_OPEN,
+    USE_MODES: USE_MODES,
     createInitialState: createInitialState,
     sanitizeState: sanitizeState,
     cleanAppliances: cleanAppliances,
     defaultAppliances: defaultAppliances,
+    sameAppliances: sameAppliances,
+    cleanCompare: cleanCompare,
+    defaultCompare: defaultCompare,
+    sameCompare: sameCompare,
     syncUnits: syncUnits,
     setUseMode: setUseMode,
     applianceTotalsFor: applianceTotalsFor,
-    addQuickAppliance: addQuickAppliance,
+    addAppliance: addAppliance,
     removeAppliance: removeAppliance,
     resetAppliances: resetAppliances,
+    useApplianceUnits: useApplianceUnits,
     formatNumber: formatNumber,
     formatMoney: formatMoney,
     formatTrim: formatTrim,
     formatKw: formatKw,
     formatUnits: formatUnits,
-    formatKwh: formatKwh,
     formatDate: formatDate,
     encodePlan: encodePlan,
     decodePlan: decodePlan,
